@@ -1,0 +1,6 @@
+# Finales de línea LF siempre: el código se ejecuta en Linux (VM/Docker/robot)
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.pgm binary

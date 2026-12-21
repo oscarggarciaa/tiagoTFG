@@ -1,0 +1,72 @@
+# ============================================================
+# TFG TIAGo — .gitignore
+# REPOSITORIO PÚBLICO: nada de credenciales ni material de PAL
+# ============================================================
+
+# --- Material privado / con credenciales -------------------
+# Documentación de PAL (handbook propietario), TFG de terceros y
+# MaterialPAL.docx (contiene enlace + contraseña de la Nextcloud de PAL)
+info/
+# Script de PAL: lleva embebidas las claves del repositorio de PAL
+la-salle-build-docker*.sh
+keys/
+*.deb
+
+# Secretos (claves de API del LLM, tokens...)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+credentials*.json
+
+# --- ROS 2 / colcon -----------------------------------------
+build/
+install/
+log/
+
+# --- Python --------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Datos pesados -------------------------------------------
+# Pesos de modelos (YOLO, etc.): se descargan, no se versionan
+*.pt
+*.pth
+*.onnx
+*.engine
+*.weights
+# Rosbags
+*.db3
+*.mcap
+*.bag
+rosbags/
+# Imágenes de disco / VMs
+*.iso
+*.vmdk
+*.vmx
+*.vmsd
+*.vmxf
+*.nvram
+*.vmem
+
+# --- Editores y sistema ---------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Claude Code (ajustes locales) ---------------------------
+.claude/settings.local.json
