@@ -16,6 +16,61 @@ Plantilla para cada día:
 
 ---
 
+## 2026-12-26 — Skills de cabeza, torso, pinza y posturas; navegación a zonas
+
+### Qué se ha hecho
+- **Skills nuevas** para el LLM: `mirar`, `torso`, `pinza`, `postura` e `ir_a`. Todas mueven el
+  robot, así que el validador pide confirmación humana antes de cada una. Esquemas estrictos:
+  las posturas y las zonas son `enum` que salen del YAML, y la velocidad no se expone al LLM.
+  Las descripciones se generan con los límites del YAML.
+- Probadas en Gazebo llamando a las skills: `mirar` 30/-20 exacto (pan 200 → `LIMITE`),
+  `torso` 0,25, `pinza` cerrar/abrir, `postura` wave → home.
+- **Arreglo del error 400** "Invalid signature in thinking block": al cambiar el prompt y las
+  herramientas, el razonamiento guardado en la memoria dejaba de ser válido. Ahora se pide a la
+  API que descarte esos bloques (`drop_block`, beta `thinking-binding-controls-2026-08-01`) en vez
+  de fallar. Comprobado con la memoria real del planificador.
+- **Navegación a zonas con nombre** (`ir_a.py`): zonas = poses (x, y, orientación) en el mapa,
+  en `src/mapas/zonas_sim.yaml` (7 zonas del mapa `pal_office` de PAL, elegidas con >2 m de
+  holgura). `zona_actual.py` imprime la pose actual del robot lista para pegar como zona nueva
+  (forma de marcar zonas en el laboratorio: llevar el robot y ejecutarlo).
+- **Límite de velocidad en Nav2** sin tocar su configuración: topic `/speed_limit` (0,15 m/s).
+  El controlador MPPI escala también el giro (→ 0,3 rad/s). Descubierto que MPPI vuelve a sus
+  límites base cada vez que replanifica: publicado una vez se llegaba a 0,77 m/s; cada 0,5 s aún
+  se colaban picos de 0,45; republicado en cada vuelta (0,05 s), 0 violaciones.
+- **Árbol de comportamiento propio** (`arboles/navegar_sin_giro.xml`): copia del de PAL sin la
+  recuperación `Spin`, que giraba 180° a 1,0 rad/s ignorando el límite. Se pasa en cada goal.
+- **Llegada y atasco propios**: se da por llegado a 0,5 m del punto y se para si en 45 s no se
+  desplaza 10 cm ni gira 10° (medido por desplazamiento, no por acercamiento, para no confundir
+  un rodeo con un atasco). Tiempo máximo 600 s.
+- Baterías de pruebas de navegación en Gazebo (12 trayectos).
+- Windows: desactivada la suspensión para que no se pare la VM con la simulación.
+
+### Ficheros tocados
+- Nuevos: `src/primitivas/ir_a.py`, `zona_actual.py`, `arboles/navegar_sin_giro.xml`,
+  `src/mapas/zonas_sim.yaml`.
+- `src/skills/skills.py` (5 skills nuevas), `src/planificador/planificador.py` y
+  `planificador.yaml` (lista blanca, prompt, `drop_block`), `src/primitivas/comun.py` (`vigilar`
+  puede devolver un `Resultado`), `primitivas.yaml` (sección `base.navegacion`).
+- Fuera del repo: `test_skills.py`, `test_ir_a.py`, `test_planificador.py` (74 tests pasan).
+
+### Conclusiones
+- Seguridad: límite de velocidad respetado en los 12 trayectos; Ctrl+C para la base (0,000 m/s);
+  con el brazo fuera de home no se mueve; zona desconocida → `LIMITE`; vigilante de odometría y
+  detección de atasco funcionan. Cuando falla, falla parado y avisando.
+- Llegada en Gazebo: 5 de 12. Bien `centro`, `sala_grande`, `inicio`, `despacho_2`. Fallan
+  `despacho_1`, `despacho_3`, `sala_norte` (puertas estrechas). Causas de simulación: zona muerta
+  de giro de Gazebo (por debajo de ~0,15 rad/s no gira) y VM saturada (carga 13-18, `/scan` a
+  5 Hz → el vigilante de odometría corta). No tiene sentido afinar la navegación a los defectos
+  de Gazebo: hay que validarla en el robot real.
+
+### Pendiente
+- Probar las skills nuevas conversando con Claude (p. ej. "ve al despacho del medio").
+- Robot real: copiar el árbol a `/home/pal/oscar_tfg/` (ruta absoluta), revisar `vx_max`/`wz_max`
+  de MPPI, mapa del laboratorio con SLAM y zonas con `zona_actual.py`, primeras navegaciones cortas.
+- Pick and place con MoveIt; percepción.
+
+---
+
 ## 2026-12-25 (3) — Primer planificador LLM: decir y foto
 
 ### Qué se ha hecho

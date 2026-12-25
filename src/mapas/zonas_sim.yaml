@@ -1,0 +1,51 @@
+# Zonas con nombre del mapa de SIMULACIÓN: mundo pal_office de PAL
+# (mapa: /opt/pal/alum/share/pal_maps/maps/pal_office/map.yaml, cargado por Nav2).
+#
+# Una zona es un punto del mapa (frame map, metros) y la orientación con la que
+# el robot queda al llegar (yaw_deg: 0 = eje x del mapa, + = giro a la izquierda).
+# La descripción es lo que lee el planificador (LLM) para elegir la zona.
+#
+# Cómo marcar zonas nuevas: llevar el robot al sitio y ejecutar
+#   python3 zona_actual.py nombre_de_la_zona
+# (src/primitivas): imprime la entrada lista para pegar aquí.
+# Estas se eligieron sobre el mapa, en el punto de cada sala más alejado de las
+# paredes (más de 2 m de holgura), y se comprobaron navegando en Gazebo.
+
+mapa: pal_office
+
+zonas:
+  inicio:
+    x: 0.0
+    y: 0.0
+    yaw_deg: 0.0
+    descripcion: punto de partida del robot, en la zona central de la oficina
+  centro:
+    x: -2.7
+    y: -0.55
+    yaw_deg: 180.0
+    descripcion: zona central abierta, a unos 3 m del punto de partida
+  sala_grande:
+    x: -10.95
+    y: 2.45
+    yaw_deg: 0.0
+    descripcion: sala grande diáfana del lado oeste de la oficina
+  despacho_1:
+    x: -5.95
+    y: -8.3
+    yaw_deg: 90.0
+    descripcion: despacho del sur, el de más a la izquierda
+  despacho_2:
+    x: -0.95
+    y: -7.05
+    yaw_deg: 90.0
+    descripcion: despacho del sur, el del medio
+  despacho_3:
+    x: 4.3
+    y: -6.3
+    yaw_deg: 90.0
+    descripcion: despacho del sur, el de más a la derecha
+  sala_norte:
+    x: 7.8
+    y: 6.95
+    yaw_deg: -90.0
+    descripcion: sala pequeña del noreste

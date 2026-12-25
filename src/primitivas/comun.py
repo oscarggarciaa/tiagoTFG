@@ -306,15 +306,17 @@ def enviar_accion(nodo, config: dict, tipo_accion, nombre_accion: str, goal,
                   tiempo_max_s: float, descripcion: str,
                   revisar: Optional[Callable[[object], Optional[str]]] = None,
                   al_cancelar: Optional[Callable[[object], None]] = None,
-                  vigilar: Optional[Callable[[], Optional[str]]] = None) -> Resultado:
+                  vigilar: Optional[Callable[[], object]] = None) -> Resultado:
     """Envía un goal a una acción ROS 2 y espera el resultado.
 
     revisar(resultado) devuelve un texto de error si el servidor terminó "bien"
     pero informa de un problema en su respuesta (p. ej., error_code != 0).
     al_cancelar(nodo) se llama ANTES de cancelar el goal (Ctrl+C o TIMEOUT), para
     servidores que no paran el robot al cancelar (play_motion2).
-    vigilar() se consulta mientras se espera: si devuelve un texto, se cancela
-    el goal y se devuelve FALLO (p. ej., odometría congelada).
+    vigilar() se consulta mientras se espera. Si devuelve un texto, se cancela el
+    goal y se devuelve ODOMETRIA (odometría congelada). Si devuelve un Resultado,
+    se cancela el goal y se devuelve ese Resultado (p. ej., ir_a: "ya ha llegado"
+    o "no avanza").
     """
     from action_msgs.msg import GoalStatus
     from rclpy.action import ActionClient
@@ -363,6 +365,8 @@ def enviar_accion(nodo, config: dict, tipo_accion, nombre_accion: str, goal,
             raise
         if aviso:
             cancelar()
+            if isinstance(aviso[0], Resultado):
+                return aviso[0]
             return error(ODOMETRIA, f'{descripcion}: {aviso[0]}; cancelado')
         if not futuro_res.done():
             cancelar()

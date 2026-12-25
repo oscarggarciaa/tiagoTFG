@@ -124,17 +124,24 @@ class Planificador:
 
     def _pedir(self):
         c = self.config
+        # Razonamiento guardado que ya no encaja (prompt o herramientas cambiados):
+        # se descarta en vez de fallar con 400. Ver planificador.yaml.
+        betas = [c['beta_razonamiento']]
         extra = {}
         if c.get('fallbacks'):   # no todos los modelos lo admiten (Haiku 5.5 no)
-            extra = {'betas': [c['beta_fallbacks']], 'fallbacks': c['fallbacks']}
+            betas.append(c['beta_fallbacks'])
+            extra = {'fallbacks': c['fallbacks']}
         return self.cliente.beta.messages.create(
             model=c['modelo'],
             max_tokens=c['max_tokens'],
             system=c['prompt_sistema'],
             tools=self.validador.herramientas(),
             messages=self.mensajes,
+            thinking={'type': 'adaptive', 'block_binding': {
+                'prefix_mismatch_behavior': c['razonamiento_desajustado']}},
             output_config={'effort': c['esfuerzo']},
             cache_control={'type': 'ephemeral'},   # system + tools se reutilizan
+            betas=betas,
             **extra,
         )
 

@@ -24,6 +24,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import comun  # noqa: E402
 import decir as primitiva_decir  # noqa: E402
 import foto as primitiva_foto  # noqa: E402
+import ir_a as primitiva_ir_a  # noqa: E402
+import mirar as primitiva_mirar  # noqa: E402
+import pinza as primitiva_pinza  # noqa: E402
+import postura as primitiva_postura  # noqa: E402
+import torso as primitiva_torso  # noqa: E402
+
+# Límites y nombres: los mismos que usan las primitivas. Las descripciones que
+# lee el LLM se generan desde aquí para que nunca digan otra cosa que el YAML.
+CONFIG = comun.cargar_config()
 
 
 @dataclass(frozen=True)
@@ -117,6 +126,160 @@ FOTO = Skill(
 )
 
 
+# --- Skills que mueven el robot ------------------------------------------------------
+# Todas con mueve_robot=True: el validador pide confirmación a la persona antes de
+# ejecutarlas. Ninguna expone la velocidad: se usa siempre la máxima del YAML (lenta).
+# Los rangos los vuelve a comprobar la primitiva ([LIMITE]): el esquema no se fía
+# del LLM y la primitiva no se fía de nadie.
+
+_CABEZA = CONFIG['cabeza']
+_TORSO = CONFIG['torso']
+_POSTURAS = list(CONFIG['postura']['permitidas'])
+
+
+def _objeto(propiedades: dict) -> dict:
+    """Esquema de objeto plano con todos los campos obligatorios (strict)."""
+    return {
+        'type': 'object',
+        'properties': propiedades,
+        'required': list(propiedades),
+        'additionalProperties': False,
+    }
+
+
+# --- mirar ------------------------------------------------------------------------
+
+def _mirar(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_mirar.preparar, config=CONFIG,
+                                           pan=entrada['pan'], tilt=entrada['tilt'],
+                                           velocidad=None))
+
+
+MIRAR = Skill(
+    nombre='mirar',
+    descripcion=(
+        'Orienta la cabeza del robot (y con ella la cámara) a unos ángulos absolutos en grados, '
+        'medidos desde mirar al frente. '
+        f'pan: giro horizontal, positivo = izquierda, negativo = derecha, entre '
+        f'{_CABEZA["pan_deg"][0]:.0f} y {_CABEZA["pan_deg"][1]:.0f}. '
+        f'tilt: inclinación, positivo = arriba, negativo = abajo, entre '
+        f'{_CABEZA["tilt_deg"][0]:.0f} y {_CABEZA["tilt_deg"][1]:.0f}. '
+        'pan 0 y tilt 0 = mirar al frente; tilt -40 aprox. = mirar una mesa cercana. '
+        'Úsala antes de foto cuando haya que mirar en otra dirección. '
+        'Mueve el robot: una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        'pan': {'type': 'number', 'description': 'Grados. + izquierda, - derecha.'},
+        'tilt': {'type': 'number', 'description': 'Grados. + arriba, - abajo.'},
+    }),
+    mueve_robot=True,
+    funcion=_mirar,
+)
+
+
+# --- torso ------------------------------------------------------------------------
+
+def _torso(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_torso.preparar, config=CONFIG,
+                                           altura=entrada['altura'], velocidad=None))
+
+
+TORSO = Skill(
+    nombre='torso',
+    descripcion=(
+        'Sube o baja el torso del robot a una altura absoluta en metros, entre '
+        f'{_TORSO["minimo"]:.2f} (abajo del todo) y {_TORSO["maximo"]:.2f} (arriba del todo). '
+        'Sirve para ver o alcanzar cosas más altas o más bajas. Es lento (unos centímetros '
+        'por segundo). Mueve el robot: una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        'altura': {'type': 'number', 'description': 'Altura del torso en metros.'},
+    }),
+    mueve_robot=True,
+    funcion=_torso,
+)
+
+
+# --- pinza ------------------------------------------------------------------------
+
+def _pinza(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_pinza.preparar, config=CONFIG,
+                                           apertura=entrada['accion'], velocidad=None))
+
+
+PINZA = Skill(
+    nombre='pinza',
+    descripcion=(
+        'Abre o cierra la pinza (mano de dos dedos) del robot. '
+        'Al cerrar sobre un objeto, los dedos se quedan donde topan y no se considera error. '
+        'Mueve el robot: una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        'accion': {'type': 'string', 'enum': ['abrir', 'cerrar']},
+    }),
+    mueve_robot=True,
+    funcion=_pinza,
+)
+
+
+# --- postura ----------------------------------------------------------------------
+
+def _postura(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_postura.preparar, config=CONFIG,
+                                           nombre=entrada['nombre'], lista=False))
+
+
+POSTURA = Skill(
+    nombre='postura',
+    descripcion=(
+        'Lleva el brazo (y a veces el torso y la cabeza) a una postura predefinida y segura. '
+        'Posturas: home = brazo recogido junto al cuerpo (la postura de reposo y la única '
+        'con la que el robot puede desplazarse); offer = brazo extendido al frente para '
+        'ofrecer algo; prepare_grasp = brazo delante preparado para coger; unfold_arm = '
+        'despliega el brazo; wave = saluda con la mano; head_front = cabeza al frente; '
+        'head_down = cabeza mirando abajo. '
+        'Puede tardar varios segundos. Mueve el robot: una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        'nombre': {'type': 'string', 'enum': _POSTURAS},
+    }),
+    mueve_robot=True,
+    funcion=_postura,
+)
+
+
+# --- ir_a -------------------------------------------------------------------------
+
+_ZONAS = primitiva_ir_a.cargar_zonas(CONFIG)
+
+
+def _ir_a(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_ir_a.preparar, config=CONFIG,
+                                           zona=entrada['zona'], lista=False))
+
+
+IR_A = Skill(
+    nombre='ir_a',
+    descripcion=(
+        'Desplaza el robot por el mapa hasta una zona con nombre; Nav2 calcula la ruta y '
+        'esquiva obstáculos. Zonas: '
+        + '; '.join(f'{n} = {z["descripcion"]}' for n, z in _ZONAS.items()) + '. '
+        'Va despacio (unos 0,15 m/s): un trayecto puede tardar uno o varios minutos. '
+        'Se da por llegado a menos de '
+        f'{CONFIG["base"]["navegacion"]["tolerancia_llegada_m"] * 100:.0f} cm '
+        'del punto de la zona. '
+        'Precondición: el brazo debe estar recogido (postura home); si no lo está, devuelve '
+        'BRAZO_NO_RECOGIDO y no se mueve. Mueve el robot: una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        'zona': {'type': 'string', 'enum': list(_ZONAS)},
+    }),
+    mueve_robot=True,
+    funcion=_ir_a,
+)
+
+
 # Registro de todas las skills que existen. Cuáles puede usar el LLM lo decide
 # la lista blanca de planificador.yaml (el validador), no este registro.
-REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (DECIR, FOTO)}
+REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (DECIR, FOTO, MIRAR, TORSO, PINZA, POSTURA,
+                                                    IR_A)}

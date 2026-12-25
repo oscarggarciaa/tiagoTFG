@@ -47,6 +47,43 @@ base:
     factor_tiempo: 4.0          # tiempo máx = teórico x factor (+ margen): la base real
                                 # gira algo más lento de lo ordenado; en Gazebo, mucho más
     sin_avance_s: 3.0           # si en este tiempo no gira ni 0,5°: FALLO (bloqueada)
+  # ir_a: navegación de Nav2 a una zona con nombre del mapa (planifica la ruta y
+  # esquiva obstáculos con el costmap). Las zonas están en fichero_zonas.
+  navegacion:
+    accion: /navigate_to_pose
+    frame: map
+    # Ruta relativa a esta carpeta. Al cambiar de mapa (laboratorio), cambiar SOLO esto.
+    fichero_zonas: ../mapas/zonas_sim.yaml
+    # El goal de NavigateToPose no lleva velocidad: se limita con el topic
+    # speed_limit del controller_server (sin tocar su configuración).
+    # OJO: el controlador MPPI escala TODAS las velocidades en la misma proporción
+    # (límite / vx_max). Con vx_max 1,0 y wz_max 2,0 (simulación): 0,15 m/s -> giro
+    # 0,3 rad/s. Revisar vx_max/wz_max en el robot real antes de usarlo allí.
+    # Hay que REPETIRLO: MPPI vuelve a sus límites base con cada ruta nueva
+    # (publicado una vez, el controlador llegó a mandar 0,77 m/s).
+    topic_limite_velocidad: /speed_limit
+    velocidad_max: 0.15         # m/s
+    # Cada cuánto se repite el límite mientras navega. Con 0,5 s se colaban rampas
+    # de hasta 0,45 m/s al reiniciar el seguimiento de ruta: 0,05 = cada vuelta.
+    periodo_limite_s: 0.05
+    # Una zona es un sitio, no un punto exacto: a esta distancia se da por llegado y
+    # se para (Nav2 exige 0,2 m y la orientación; con el giro limitado a 0,3 rad/s,
+    # y la zona muerta de Gazebo, la aproximación final no terminaba nunca).
+    # 0,5 m: con 0,35 algunos trayectos se quedaban a 0,38 girando sin fin (Gazebo).
+    # En el robot real se puede probar a bajarla.
+    tolerancia_llegada_m: 0.5
+    # Si en sin_progreso_s no se DESPLAZA al menos progreso_min_m: FALLO (no avanza).
+    # (Desplazarse, no acercarse: la ruta puede alejarse un rato para rodear paredes.)
+    progreso_min_m: 0.10
+    sin_progreso_s: 45.0
+    # Árbol de comportamiento propio (sin la recuperación Spin, que giraba a 1,0 rad/s).
+    # Lo lee bt_navigator, que debe poder abrir el fichero: ruta relativa a esta
+    # carpeta en la simulación. En el robot real bt_navigator corre EN EL ROBOT:
+    # copiar el XML a /home/pal/oscar_tfg/ y poner aquí esa ruta absoluta.
+    arbol_comportamiento: arboles/navegar_sin_giro.xml
+    # Trayecto más largo del mapa (~14 m de ruta) a ~0,11 m/s reales + giros, con margen.
+    # (Con 300 s, sala_grande no llegaba en Gazebo.)
+    tiempo_max_s: 600.0
 
 # --- Torso ------------------------------------------------------------------------
 torso:

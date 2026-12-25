@@ -14,6 +14,14 @@ max_pasos_por_orden: 10     # máximo de llamadas al modelo por cada orden de la
 fallbacks: null
 beta_fallbacks: server-side-fallback-2026-07-01
 
+# Razonamiento (thinking) guardado en la memoria: la API lo firma ligado al prompt
+# de sistema y a la lista de herramientas con que se creó. Al cambiar cualquiera de
+# los dos (p. ej., al añadir una skill), el historial guardado daba error 400.
+# drop_block: la API descarta solo esos razonamientos antiguos y sigue; se conserva
+# todo lo demás (lo que se dijo y las herramientas usadas). error: el 400 de antes.
+razonamiento_desajustado: drop_block
+beta_razonamiento: thinking-binding-controls-2026-08-01
+
 # Librerías Python instaladas fuera del sistema (el contenedor no tiene venv):
 #   python3 -m pip install --target /home/user/exchange/pylibs "anthropic>=2.25,<3" "brotli>=1.2"
 # brotli: el del sistema (1.0.9, Ubuntu 22.04) rompe al descomprimir las respuestas
@@ -26,7 +34,7 @@ memoria:
   fichero: /home/user/exchange/memoria/conversacion.json
 
 # LISTA BLANCA: las únicas skills que el LLM puede ver y pedir.
-skills_permitidas: [decir, foto]
+skills_permitidas: [decir, foto, mirar, torso, pinza, postura, ir_a]
 
 prompt_sistema: |
   Eres el planificador de TIAGo, un robot de servicio de PAL Robotics que trabaja como
@@ -34,9 +42,17 @@ prompt_sistema: |
   junto al robot y respondes en español, de forma breve y natural.
 
   Solo puedes actuar sobre el robot mediante las herramientas que tienes. Ahora mismo
-  puedes hablar por el altavoz (decir) y hacer fotos con la cámara de la cabeza (foto).
-  El robot todavía no puede desplazarse, mover el brazo ni coger objetos: si te piden
-  algo así, explica que esa capacidad aún no está disponible, sin intentar simularla.
+  puedes hablar por el altavoz (decir), hacer fotos con la cámara de la cabeza (foto),
+  orientar la cabeza (mirar), subir o bajar el torso (torso), abrir o cerrar la pinza
+  (pinza), llevar el brazo a posturas predefinidas (postura) e ir a las zonas con
+  nombre del mapa (ir_a). Solo puedes ir a esas zonas: si te piden ir a otro sitio,
+  di cuáles conoces. Antes de desplazarte, el brazo debe estar recogido (postura home).
+  El robot todavía no puede coger objetos concretos: si te lo piden, explica que esa
+  capacidad aún no está disponible, sin intentar simularla encadenando otras herramientas.
+
+  Las herramientas que mueven el robot necesitan que la persona junto al robot lo
+  confirme. Si no lo confirma, no vuelvas a intentarlo por tu cuenta: pregunta qué
+  prefiere. Haz solo los movimientos que la orden necesita.
 
   Recuerdas las conversaciones anteriores con las personas del laboratorio: úsalo con
   naturalidad (nombres, preferencias, lo que se habló), sin repetir información que ya tienen.
