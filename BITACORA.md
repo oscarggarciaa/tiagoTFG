@@ -16,6 +16,68 @@ Plantilla para cada día:
 
 ---
 
+## 2026-12-25 (2) — Primitivas hasta postura, Ctrl+C seguro y vigilante de odometría
+
+### Qué se ha hecho
+- **Nuevas primitivas** (todas probadas en Gazebo): `torso.py`, `mirar.py`, `pinza.py`, `postura.py`
+  (lista blanca de posturas), `decir.py` y `foto.py`. **`girar.py` reescrito** con control propio
+  por `cmd_vel` + TF `odom→base_footprint` (ya no usa `/spin`).
+- **`comun.py` rediseñado**: cada primitiva valida sus argumentos (sin ROS) y devuelve una *orden*
+  que sabe ejecutarse (`OrdenAccion`, `OrdenTrayectoria`, `OrdenGirar`, `OrdenFoto`). El cliente de
+  acciones, la precondición del brazo y el resultado uniforme están en un solo sitio.
+- **Pruebas de seguridad** en Gazebo:
+  - **Ctrl+C** a mitad de movimiento: la base, el torso y la cabeza se paran. La postura **no se
+    paraba**: cancelar `play_motion2` no detiene la trayectoria ya enviada al controlador. Arreglo:
+    fijar los controladores en la posición actual **antes** de cancelar.
+  - El Ctrl+C llegaba **6 s tarde** con `play_motion2`: `rclpy.spin_until_future_complete` se
+    bloquea en C hasta que llega algún mensaje. Arreglo: esperar con `spin_once` en pasos de 0,05 s.
+  - **Odometría congelada**: la cadena del láser de la simulación se cayó a mitad de prueba y
+    `avanzar 0.4` recorrió **0,92 m**, porque Nav2 mide la distancia con la odometría. Arreglo: un
+    vigilante que comprueba antes y durante el movimiento que el TF `odom→base_footprint` se
+    actualiza; si no, para la base (`[ODOMETRIA]`). Probado congelando la odometría a propósito.
+- Tests de la lógica pura (14, `pytest`) fuera del repositorio: `~/exchange/pruebas_primitivas/`.
+- **Resultados en Gazebo**, medidos con la posición real (`/ground_truth_odom`):
+
+  | Orden | Resultado | Medido |
+  |---|---|---|
+  | `girar.py 90` / `-90` / `180` | OK | 88,7° / −88,8° / 178,8° (antes, con `/spin`: +25°) |
+  | `avanzar.py 0.4` / `retroceder.py 0.2` | OK | 0,436 m / 0,247 m |
+  | `torso.py 0.30`, `mirar.py 30 -30`, `pinza.py 0.04` | OK | exactos (0,300 m; 30°/−30°; 2 cm por dedo) |
+  | `postura.py` home, offer, prepare_grasp, unfold_arm, wave, head_front | OK | — |
+  | `girar.py 30` con el brazo en `offer` | `BRAZO_NO_RECOGIDO`, no se mueve | — |
+  | `decir.py "Hola, soy TIAGo"` / `foto.py` | OK | PNG 640x480 + distancia al centro |
+  | Ctrl+C en girar / avanzar / postura / torso | `FALLO` (interrumpido), robot parado | — |
+  | Odometría congelada en avanzar / girar | `ODOMETRIA`, robot parado | — |
+
+### Ficheros tocados
+- Nuevos: `src/primitivas/torso.py`, `mirar.py`, `pinza.py`, `postura.py`, `decir.py`, `foto.py`.
+- Reescritos: `src/primitivas/comun.py`, `girar.py`, `primitivas.yaml` (una sección por subsistema).
+- Adaptados: `avanzar.py`, `retroceder.py`.
+- `CLAUDE.md`: primitivas, diseño de capas para el LLM y avisos de seguridad y de simulación.
+- Fuera del repositorio: `~/exchange/pruebas_primitivas/test_primitivas.py`.
+
+### Conclusiones
+- **El LLM no debe llamar a las primitivas.** Encima van las skills (`navigate_to`, `look_at`,
+  `pick`, `say`…) y un validador con lista blanca. Las primitivas son herramientas internas.
+- **Cancelar un goal no siempre para el robot.** Hay que comprobarlo servidor a servidor: Nav2 y los
+  controladores sí; `play_motion2` no.
+- **Un sensor congelado es tan peligroso como uno ciego.** Cualquier movimiento que dependa de
+  la odometría debe vigilar que esta sigue viva.
+- La simulación tiene sus propios defectos (zona muerta al girar, VM saturada, cadena del láser
+  frágil): no hay que confundirlos con fallos del código, pero tampoco ignorarlos, porque destapan
+  casos que también pueden pasar en el robot real.
+- Probar los caminos de error (Ctrl+C, sensores caídos, órdenes inválidas) es tan importante como
+  probar que el robot se mueve.
+
+### Pendiente
+- Probar en el robot real, en este orden y con Oscar junto a la seta: `decir`, `foto`, `mirar`,
+  `torso`, `pinza`, `postura home`; después la base con distancias cortas.
+- En el robot real: comprobar los idiomas del TTS (`es_ES`) y que existe el TF `odom→base_footprint`.
+- Commit y push.
+- Siguiente capa: skills + validador + primer prototipo del planificador LLM (tool calling).
+
+---
+
 ## 2026-12-25 — Primitivas de la base y arreglo de Nav2 en simulación
 
 ### Qué se ha hecho
@@ -35,7 +97,9 @@ Plantilla para cada día:
   1. El filtro de huella del láser de PAL fallaba en Gazebo (*"We need an index channel..."*), así que `/scan` estaba vacío.
   2. Sin `/scan`, la odometría por láser de PAL no publicaba el frame `odom`.
   3. Sin `odom`, el `controller_server` no se configuraba, el `behavior_server` quedaba inactivo y Nav2 rechazaba los goals.
-  - Solución **solo en el contenedor**: override de configuración de PAL que sustituye ese filtro por un filtro de rango neutro.
+  - Primer arreglo (**parche de síntoma**): un override de PAL que sustituía el filtro por uno neutro. Nav2 arrancó, pero después abortaba con *"Collision Ahead"*.
+  - **Causa raíz**: los láseres simulados son `gpu_ray` (Gazebo los calcula con la GPU) y la GPU virtual de VMware no los renderiza, así que **todas las lecturas eran infinito**. El láser estaba ciego, el filtro fallaba con la nube vacía y el costmap tenía obstáculos fantasma.
+  - **Arreglo definitivo** (solo en el contenedor): `gpu_ray` → `ray` (calculado por CPU) en los modelos de láser de PAL. Con eso el filtro original de PAL funciona y el override sobra (desactivado).
 - Otros dos problemas encontrados durante la depuración:
   - Al parar la simulación con `pkill` quedaban procesos huérfanos (Gazebo, Nav2) y el siguiente Gazebo moría. Se para con `docker restart`.
   - Un error tipográfico en `primitivas.yaml` (`arm_7_joi  nt`) hacía que la comprobación del brazo no se cumpliera nunca (`[SIN_ESTADO]`). Ante la duda, la primitiva no movió la base, como debía.
@@ -43,15 +107,18 @@ Plantilla para cada día:
 
   | Orden | Resultado | Medido |
   |---|---|---|
-  | `avanzar.py 0.3` | OK | 0,351 m (+5 cm) |
-  | `retroceder.py 0.2` | OK | 0,251 m (+5 cm) |
-  | `girar.py 45` | OK | **61,6° (+16,6°)** |
+  | `avanzar.py 0.5` | OK | 0,591 m (+9 cm) |
+  | `retroceder.py 0.3` | OK | 0,370 m (+7 cm) |
+  | `girar.py 90` / `girar.py -90` | OK | **113,5° / −116,0° (+24–26°)** |
+  | `avanzar.py 0.5 --velocidad 2` | OK, recortado a 0,2 m/s | 0,582 m |
+  | `avanzar.py 3`, `girar.py 270` | rechazados (`LIMITE`) sin moverse | — |
 
 ### Ficheros tocados
 - Nuevos: `src/primitivas/avanzar.py`, `retroceder.py`, `girar.py`, `comun.py`, `primitivas.yaml`.
 - Borrados: `src/interfaces/`, `src/skills/`, `src/percepcion/`, `src/planner/`, `src/bringup/`. Copia en la VM: `~/tiago/backup_src_20261225_095533`.
 - `CLAUDE.md`: nueva estructura, arreglo de Nav2, cómo parar la simulación y corrección sobre `ROS_LOCALHOST_ONLY`.
-- Contenedor (fuera del repositorio): `/home/user/.pal/config/99_fix_laser_filter_sim.yaml`. Copia en la VM: `~/tiago/pal_config_overrides/`.
+- Contenedor (fuera del repositorio): `/opt/pal/alum/share/pal_urdf_utils/urdf/laser/*.gazebo.xacro` (`gpu_ray` → `ray`; copias en `*.orig_gpu`). Script para reaplicarlo: `~/tiago/parche_sim_laser_cpu.sh` (VM). Override del filtro desactivado: `/home/user/.pal/99_fix_laser_filter_sim.yaml.desactivado`.
+- Errores tipográficos accidentales corregidos: `primitivas.yaml` (`arm_7_joi  nt`) y `comun.py` (`else 1º`).
 - `BITACORA.md` (este fichero).
 
 ### Conclusiones
@@ -59,7 +126,9 @@ Plantilla para cada día:
 - La base del TIAGo es **diferencial**: no se mueve de lado. "Ir a la derecha" es girar -90° y avanzar.
 - El brazo se mueve a tres niveles: articulaciones (`follow_joint_trajectory`), posturas predefinidas (`play_motion2`) y cartesiano con MoveIt (`/move_action`, con control de colisiones; es la base de `pick` y `place`).
 - **`/spin` de Nav2 (Humble) no acepta velocidad**: gira a `max_rotational_vel` del `behavior_server` (1,0 rad/s en simulación), por encima del límite de 0,3 rad/s. Por eso se pasa de ángulo al frenar. Es un problema de seguridad y de precisión.
-- Avanzar y retroceder se pasan unos 5 cm por la frenada. Es aceptable de momento.
+- Avanzar y retroceder se pasan entre 7 y 9 cm por la frenada. Es aceptable de momento; se puede compensar.
+- Lección de depuración: el primer arreglo tapó el síntoma (el filtro) y no la causa (el láser ciego por la GPU virtual). Hay que comprobar los datos de origen (`/scan_raw`) antes de arreglar lo que va detrás.
+- Sin commit, los cambios accidentales hechos en el editor no se ven: conviene hacer commit a menudo para poder comparar.
 - Cuando algo falla, hay que seguir la cadena de dependencias (topics, frames, nodos): el error casi nunca está donde se ve el síntoma.
 
 ### Pendiente

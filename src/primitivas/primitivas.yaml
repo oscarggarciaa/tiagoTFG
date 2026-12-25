@@ -1,23 +1,12 @@
-# Parámetros de las primitivas de movimiento.
-# Límites de seguridad del proyecto (CLAUDE.md): base <= 0,2 m/s, giros <= 0,3 rad/s.
-# Cambiar aquí, NUNCA en el código.
-
-limites:
-  velocidad_lineal_max: 0.2   # m/s
-  velocidad_angular_max: 0.3  # rad/s
-  distancia_max: 1.0          # m por orden
-  angulo_max_deg: 180.0       # grados por orden
-  tiempo_extra_s: 5.0         # margen sobre el tiempo teórico del movimiento
-
-# Behaviors de Nav2 (comprueban colisiones con el costmap)
-acciones:
-  avanzar: /drive_on_heading
-  retroceder: /backup
-  girar: /spin
+# Parámetros de las primitivas del TIAGo.
+# Límites de seguridad del proyecto (CLAUDE.md): base <= 0,2 m/s, giros <= 0,3 rad/s,
+# trayectorias de brazo lentas. Cambiar aquí, NUNCA en el código.
+# Rangos de articulaciones: un poco por dentro de los del URDF del robot.
 
 topic_joint_states: /joint_states
-espera_servidor_s: 5.0        # espera máxima a que exista la acción
-espera_joint_states_s: 2.0    # espera máxima al estado de las articulaciones
+espera_servidor_s: 5.0        # espera máxima a que exista una acción
+espera_datos_s: 2.0           # espera máxima a joint_states / odometría / cámara
+tiempo_extra_s: 5.0           # margen sobre el tiempo teórico de cada movimiento
 
 # Precondición: la base solo se mueve con el brazo recogido.
 # Postura final de "home" de PAL (tiago_bringup/config/motions/tiago_motions_general.yaml)
@@ -26,3 +15,91 @@ brazo_home:
                    arm_5_joint, arm_6_joint, arm_7_joint]
   posiciones: [0.50, -1.34, -0.48, 1.94, -1.49, 1.37, 0.0]
   tolerancia_rad: 0.15
+
+# --- Base móvil -----------------------------------------------------------------
+base:
+  limites:
+    velocidad_lineal_max: 0.2   # m/s
+    velocidad_angular_max: 0.3  # rad/s
+    distancia_max: 1.0          # m por orden
+    angulo_max_deg: 180.0       # grados por orden
+    tiempo_extra_s: 5.0         # margen sobre el tiempo teórico del movimiento
+  # Vigilante: si el TF odom -> base deja de actualizarse, la base se para.
+  # (Nav2 mide la distancia con la odometría: si se congela, sigue avanzando.)
+  odometria:
+    frame_odom: odom            # en PAL lo publica la odometría láser
+    frame_base: base_footprint
+    max_sin_actualizar_s: 0.5
+  # avanzar/retroceder: behaviors de Nav2 (comprueban colisiones con el costmap)
+  accion_avanzar: /drive_on_heading
+  accion_retroceder: /backup
+  # girar: control propio por cmd_vel + odometría. /spin de Nav2 ignora la
+  # velocidad pedida (usa su max_rotational_vel) y se pasaba ~25°.
+  # /cmd_vel entra al twist_mux con la prioridad MÁS BAJA (navegación):
+  # cualquier joystick o teleoperación tiene preferencia sobre esta orden.
+  giro:
+    topic_cmd_vel: /cmd_vel
+    frecuencia_hz: 20.0
+    velocidad_min: 0.2          # rad/s al final del frenado (en Gazebo la base no responde
+                                # por debajo de ~0,15 rad/s: zona muerta de la simulación)
+    zona_frenado_deg: 20.0      # a partir de aquí la velocidad baja con lo que falta
+    tolerancia_deg: 1.5         # se da por llegado a menos de esto
+    factor_tiempo: 4.0          # tiempo máx = teórico x factor (+ margen): la base real
+                                # gira algo más lento de lo ordenado; en Gazebo, mucho más
+    sin_avance_s: 3.0           # si en este tiempo no gira ni 0,5°: FALLO (bloqueada)
+
+# --- Torso ------------------------------------------------------------------------
+torso:
+  accion: /torso_controller/follow_joint_trajectory
+  articulacion: torso_lift_joint
+  minimo: 0.0                   # m (URDF: 0 - 0.35)
+  maximo: 0.35                  # m
+  velocidad_max: 0.05           # m/s (URDF: 0.07)
+  duracion_minima_s: 1.0
+
+# --- Cabeza -----------------------------------------------------------------------
+cabeza:
+  accion: /head_controller/follow_joint_trajectory
+  articulaciones: [head_1_joint, head_2_joint]   # pan (izq/der), tilt (arriba/abajo)
+  pan_deg: [-70.0, 70.0]        # URDF: ±75°. Positivo = izquierda
+  tilt_deg: [-55.0, 40.0]       # URDF: -60° a +45°. Negativo = mirar abajo
+  velocidad_max: 0.6            # rad/s (los motores de la cabeza se calientan)
+  duracion_minima_s: 1.0
+
+# --- Pinza ------------------------------------------------------------------------
+pinza:
+  accion: /gripper_controller/follow_joint_trajectory
+  articulaciones: [gripper_left_finger_joint, gripper_right_finger_joint]
+  apertura_max: 0.09            # m entre dedos (cada dedo 0 - 0.045)
+  velocidad_max: 0.03           # m/s por dedo (URDF: 0.05)
+  duracion_minima_s: 1.0
+  # Al cerrar sobre un objeto los dedos no llegan a 0: se acepta quedarse a
+  # esta distancia del objetivo sin dar error.
+  tolerancia_m: 0.045
+
+# --- Posturas predefinidas (play_motion2) -------------------------------------------
+postura:
+  accion: /play_motion2
+  # Lista blanca: SOLO estas se pueden pedir. Fuera: reach_floor, reach_max,
+  # do_weights, pregrasp_weight, shake_hands... (alcanzan lejos o mueven mucho).
+  permitidas: [home, offer, prepare_grasp, unfold_arm, wave, head_front, head_down]
+  tiempo_max_s: 40.0
+  # Controladores que se fijan en la posición actual si se interrumpe una postura
+  controladores:
+    arm_controller: [arm_1_joint, arm_2_joint, arm_3_joint, arm_4_joint,
+                     arm_5_joint, arm_6_joint, arm_7_joint]
+    torso_controller: [torso_lift_joint]
+    head_controller: [head_1_joint, head_2_joint]
+
+# --- Voz ----------------------------------------------------------------------------
+voz:
+  accion: /tts_engine/tts
+  idioma: ''                    # '' = el del robot. En simulación solo hay en_US
+  max_caracteres: 300
+  segundos_por_caracter: 0.1    # para el tiempo máximo de espera
+
+# --- Cámara -------------------------------------------------------------------------
+camara:
+  topic_rgb: /head_front_camera/rgb/image_raw
+  topic_profundidad: /head_front_camera/depth/image_raw
+  carpeta_fotos: /tmp           # en el contenedor solo es escribible ~/exchange y /tmp

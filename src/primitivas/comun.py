@@ -1,22 +1,27 @@
-"""Código común de las primitivas de la base móvil del TIAGo.
+"""Código común de las primitivas del TIAGo.
 
-- Validación de seguridad (lógica pura, sin ROS): distancias, ángulos y
-  velocidades contra los límites de primitivas.yaml.
-- Precondición: la base solo se mueve con el brazo recogido (home).
-- Cliente genérico de los behaviors de Nav2, que comprueban colisiones
-  con el costmap (en simulación: lanzar Gazebo con navigation:=True).
+Cada primitiva (avanzar.py, mirar.py, postura.py...) hace solo dos cosas:
+1. Validar sus argumentos contra los límites de primitivas.yaml (lógica pura,
+   sin ROS) y construir una ORDEN.
+2. Pasarle esa orden a ejecutar_primitiva(), que arranca ROS, comprueba las
+   precondiciones de seguridad y la ejecuta.
 
 Política de límites:
-- Distancias y ángulos fuera de rango se RECHAZAN: mover menos de lo pedido
-  sin avisar haría creer al planificador que ha llegado donde no está.
+- Distancias, ángulos y posiciones fuera de rango se RECHAZAN: hacer menos de
+  lo pedido sin avisar haría creer al planificador que ha llegado donde no está.
 - Velocidades por encima del máximo se RECORTAN: ir más despacio es seguro.
+
+Todas las primitivas terminan imprimiendo una sola línea "[CODIGO] mensaje"
+y devuelven 0 (éxito) o 1 (fallo): fácil de leer para una persona y para el
+planificador.
 """
 
 import argparse
 from dataclasses import dataclass
 import math
 import os
-from typing import Callable, Dict, Mapping, Optional, Tuple
+import time
+from typing import Callable, Dict, Iterable, Mapping, Optional, Sequence
 
 import yaml
 
@@ -28,11 +33,12 @@ RUTA_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'primitiv
 OK = 'OK'
 LIMITE = 'LIMITE'                        # orden fuera de los límites de seguridad
 BRAZO_NO_RECOGIDO = 'BRAZO_NO_RECOGIDO'  # el brazo no está en home
-SIN_ESTADO = 'SIN_ESTADO'                # no llega /joint_states
-SIN_SERVIDOR = 'SIN_SERVIDOR'            # la acción de Nav2 no está disponible
-RECHAZADO = 'RECHAZADO'                  # Nav2 rechazó el goal
+SIN_ESTADO = 'SIN_ESTADO'                # no llegan datos (articulaciones, odometría, cámara)
+ODOMETRIA = 'ODOMETRIA'                  # la odometría se congela durante el movimiento
+SIN_SERVIDOR = 'SIN_SERVIDOR'            # la acción no está disponible
+RECHAZADO = 'RECHAZADO'                  # el servidor rechazó el goal
 TIMEOUT = 'TIMEOUT'                      # no terminó a tiempo (se cancela)
-FALLO = 'FALLO'                          # Nav2 abortó (p. ej., obstáculo)
+FALLO = 'FALLO'                          # el servidor abortó o informó de un error
 
 
 @dataclass(frozen=True)
@@ -50,10 +56,34 @@ def error(codigo: str, mensaje: str) -> Resultado:
     return Resultado(False, codigo, mensaje)
 
 
-# --- Límites (lógica pura) -----------------------------------------------------
+# --- Validación (lógica pura) --------------------------------------------------
 
 class ErrorLimite(ValueError):
-    """Orden de movimiento fuera de los límites de seguridad."""
+    """Orden fuera de los límites de seguridad."""
+
+
+def comprobar_finito(nombre: str, valor: float) -> None:
+    if not math.isfinite(valor):
+        raise ErrorLimite(f'{nombre} no es un número finito: {valor}')
+
+
+def velocidad_efectiva(pedida: Optional[float], maxima: float) -> float:
+    """Sin velocidad pedida: la máxima. Por encima de la máxima: se recorta."""
+    if pedida is None:
+        return maxima
+    comprobar_finito('velocidad', pedida)
+    if pedida <= 0.0:
+        raise ErrorLimite(f'la velocidad debe ser positiva (recibido {pedida})')
+    return min(pedida, maxima)
+
+
+def validar_rango(nombre: str, valor: float, minimo: float, maximo: float,
+                  unidad: str = '') -> float:
+    comprobar_finito(nombre, valor)
+    if not minimo <= valor <= maximo:
+        raise ErrorLimite(f'{nombre} {valor}{unidad} fuera del rango '
+                          f'[{minimo}, {maximo}]{unidad}')
+    return valor
 
 
 @dataclass(frozen=True)
@@ -79,43 +109,29 @@ class OrdenGiro:
     tiempo_max_s: float
 
 
-def _comprobar_finito(nombre: str, valor: float) -> None:
-    if not math.isfinite(valor):
-        raise ErrorLimite(f'{nombre} no es un número finito: {valor}')
-
-
-def _velocidad_efectiva(pedida: Optional[float], maxima: float) -> float:
-    if pedida is None:
-        return maxima
-    _comprobar_finito('velocidad', pedida)
-    if pedida <= 0.0:
-        raise ErrorLimite(f'la velocidad debe ser positiva (recibido {pedida})')
-    return min(pedida, maxima)
-
-
 def validar_lineal(distancia: float, velocidad: Optional[float],
                    limites: LimitesBase) -> OrdenLineal:
     """Valida un avance o retroceso. La dirección la decide quien llama."""
-    _comprobar_finito('distancia', distancia)
+    comprobar_finito('distancia', distancia)
     if distancia <= 0.0:
         raise ErrorLimite(f'la distancia debe ser positiva (recibido {distancia} m)')
     if distancia > limites.distancia_max:
         raise ErrorLimite(
             f'distancia {distancia} m supera el máximo de {limites.distancia_max} m')
-    v = _velocidad_efectiva(velocidad, limites.velocidad_lineal_max)
+    v = velocidad_efectiva(velocidad, limites.velocidad_lineal_max)
     return OrdenLineal(distancia, v, distancia / v + limites.tiempo_extra_s)
 
 
 def validar_giro(angulo_deg: float, velocidad: Optional[float],
                  limites: LimitesBase) -> OrdenGiro:
     """Valida un giro en grados (positivo = izquierda, negativo = derecha)."""
-    _comprobar_finito('ángulo', angulo_deg)
+    comprobar_finito('ángulo', angulo_deg)
     if angulo_deg == 0.0:
         raise ErrorLimite('el ángulo de giro no puede ser 0')
     if abs(angulo_deg) > limites.angulo_max_deg:
         raise ErrorLimite(
             f'ángulo {angulo_deg}° supera el máximo de {limites.angulo_max_deg}°')
-    v = _velocidad_efectiva(velocidad, limites.velocidad_angular_max)
+    v = velocidad_efectiva(velocidad, limites.velocidad_angular_max)
     angulo_rad = math.radians(angulo_deg)
     return OrdenGiro(angulo_rad, v, abs(angulo_rad) / v + limites.tiempo_extra_s)
 
@@ -134,6 +150,38 @@ def brazo_recogido(actual: Mapping[str, float], home: Mapping[str, float],
     return True
 
 
+def duracion_trayectoria(actual: Sequence[float], objetivo: Sequence[float],
+                         velocidad_max: float, minima_s: float) -> float:
+    """Tiempo para que la articulación que más se mueve no supere velocidad_max."""
+    desplazamiento = max(abs(o - a) for a, o in zip(actual, objetivo))
+    return max(desplazamiento / velocidad_max, minima_s)
+
+
+class DetectorCongelado:
+    """Detecta si una marca de tiempo deja de cambiar durante más de max_s.
+
+    Se compara con el reloj de pared (no con la marca): así funciona igual con
+    el reloj simulado de Gazebo que con el del robot real.
+    """
+
+    def __init__(self, max_s: float):
+        self.max_s = max_s
+        self._marca = None
+        self._cambio = None   # instante (reloj de pared) del último cambio
+
+    def actualizar(self, marca, ahora: float) -> Optional[float]:
+        """Devuelve los segundos sin cambios si supera max_s; si no, None."""
+        if marca != self._marca or self._cambio is None:
+            self._marca, self._cambio = marca, ahora
+            return None
+        quieto = ahora - self._cambio
+        return quieto if quieto > self.max_s else None
+
+    @property
+    def ha_cambiado(self) -> bool:
+        return self._cambio is not None
+
+
 # --- Configuración -------------------------------------------------------------
 
 def cargar_config(ruta: str = RUTA_CONFIG) -> dict:
@@ -141,105 +189,344 @@ def cargar_config(ruta: str = RUTA_CONFIG) -> dict:
         return yaml.safe_load(f)
 
 
-def limites_desde_config(config: dict) -> LimitesBase:
-    return LimitesBase(**config['limites'])
+def limites_base(config: dict) -> LimitesBase:
+    return LimitesBase(**config['base']['limites'])
 
 
-# --- Cliente ROS de los behaviors de Nav2 --------------------------------------
-# Los imports de ROS van aquí dentro para que la lógica pura se pueda usar
-# (y probar) sin tener ROS cargado.
+# --- Utilidades ROS ------------------------------------------------------------
+# Los imports de ROS van dentro de las funciones para que la lógica pura se
+# pueda usar (y probar) sin tener ROS cargado.
 
-def _duracion(segundos: float):
+def duracion_ros(segundos: float):
     from builtin_interfaces.msg import Duration
     entero = int(segundos)
     return Duration(sec=entero, nanosec=int((segundos - entero) * 1e9))
 
 
-def _ejecutar_en_ros(config: dict, tipo_accion, clave_accion: str, goal,
-                     tiempo_max_s: float, descripcion: str) -> Resultado:
-    from action_msgs.msg import GoalStatus
+def esperar(nodo, condicion: Callable[[], bool], timeout_s: float) -> bool:
+    """Procesa mensajes hasta que se cumpla la condición o pase el tiempo."""
     import rclpy
-    from rclpy.action import ActionClient
-    from sensor_msgs.msg import JointState
+    fin = nodo.get_clock().now().nanoseconds + int(timeout_s * 1e9)
+    while not condicion():
+        if nodo.get_clock().now().nanoseconds > fin:
+            return False
+        rclpy.spin_once(nodo, timeout_sec=0.05)
+    return True
 
+
+def leer_articulaciones(nodo, config: dict,
+                        nombres: Iterable[str]) -> Optional[Dict[str, float]]:
+    """Posición actual de las articulaciones pedidas, o None si no llega a tiempo."""
+    from sensor_msgs.msg import JointState
+    nombres = list(nombres)
+    estado: Dict[str, float] = {}
+    sub = nodo.create_subscription(
+        JointState, config['topic_joint_states'],
+        lambda msg: estado.update(zip(msg.name, msg.position)), 10)
+    try:
+        if not esperar(nodo, lambda: all(n in estado for n in nombres),
+                       config['espera_datos_s']):
+            return None
+        return {n: estado[n] for n in nombres}
+    finally:
+        nodo.destroy_subscription(sub)
+
+
+def comprobar_brazo_home(nodo, config: dict) -> Optional[Resultado]:
+    """None si el brazo está recogido; si no, el Resultado de error."""
     home = dict(zip(config['brazo_home']['articulaciones'],
                     config['brazo_home']['posiciones']))
-    tolerancia = config['brazo_home']['tolerancia_rad']
-    espera_servidor = config['espera_servidor_s']
-    nombre_accion = config['acciones'][clave_accion]
+    actual = leer_articulaciones(nodo, config, home)
+    if actual is None:
+        return error(SIN_ESTADO, 'no llega el estado de las articulaciones')
+    if not brazo_recogido(actual, home, config['brazo_home']['tolerancia_rad']):
+        return error(BRAZO_NO_RECOGIDO,
+                     'el brazo no está en home: ejecuta "postura.py home" antes')
+    return None
 
-    rclpy.init()
-    nodo = rclpy.create_node('primitiva_' + clave_accion)
-    articulaciones: Dict[str, float] = {}
-    nodo.create_subscription(
-        JointState, config['topic_joint_states'],
-        lambda msg: articulaciones.update(zip(msg.name, msg.position)), 10)
+
+class VigilanteOdometria:
+    """Lee el TF odom -> base y detecta si deja de actualizarse.
+
+    Nav2 (DriveOnHeading/BackUp) mide la distancia con la odometría: si se
+    congela, el robot sigue avanzando hasta agotar time_allowance. Pasó en
+    Gazebo (avanzar 0.4 recorrió 0,92 m al caerse la odometría láser).
+    """
+
+    def __init__(self, nodo, config: dict):
+        from tf2_ros import Buffer, TransformListener
+        p = config['base']['odometria']
+        self._nodo = nodo
+        self._buffer = Buffer()
+        self._escucha = TransformListener(self._buffer, nodo)
+        self._frames = (p['frame_odom'], p['frame_base'])
+        self._detector = DetectorCongelado(p['max_sin_actualizar_s'])
+        self._espera = config['espera_datos_s']
+
+    def transformada(self):
+        from rclpy.time import Time
+        try:
+            return self._buffer.lookup_transform(*self._frames, Time())
+        except Exception:  # noqa: BLE001 - aún no hay TF
+            return None
+
+    def problema(self) -> Optional[str]:
+        """None si la odometría está viva; si no, la descripción del problema."""
+        t = self.transformada()
+        if t is None:
+            return f'no hay TF {self._frames[0]} -> {self._frames[1]}'
+        quieto = self._detector.actualizar((t.header.stamp.sec, t.header.stamp.nanosec),
+                                           time.monotonic())
+        if quieto is not None:
+            return f'la odometría no se actualiza desde hace {quieto:.1f} s'
+        return None
+
+    def esperar_viva(self) -> Optional[str]:
+        """Comprueba ANTES de moverse que la odometría llega y se actualiza."""
+        vista = []
+
+        def viva() -> bool:
+            t = self.transformada()
+            if t is not None:
+                marca = (t.header.stamp.sec, t.header.stamp.nanosec)
+                if marca not in vista:
+                    vista.append(marca)
+            return len(vista) >= 2   # ha cambiado al menos una vez
+
+        if esperar(self._nodo, viva, self._espera):
+            self.problema()           # arranca el detector con la marca actual
+            return None
+        if not vista:
+            return f'no hay TF {self._frames[0]} -> {self._frames[1]}'
+        return 'la odometría no se actualiza (¿cadena del láser caída?)'
+
+
+def enviar_accion(nodo, config: dict, tipo_accion, nombre_accion: str, goal,
+                  tiempo_max_s: float, descripcion: str,
+                  revisar: Optional[Callable[[object], Optional[str]]] = None,
+                  al_cancelar: Optional[Callable[[object], None]] = None,
+                  vigilar: Optional[Callable[[], Optional[str]]] = None) -> Resultado:
+    """Envía un goal a una acción ROS 2 y espera el resultado.
+
+    revisar(resultado) devuelve un texto de error si el servidor terminó "bien"
+    pero informa de un problema en su respuesta (p. ej., error_code != 0).
+    al_cancelar(nodo) se llama ANTES de cancelar el goal (Ctrl+C o TIMEOUT), para
+    servidores que no paran el robot al cancelar (play_motion2).
+    vigilar() se consulta mientras se espera: si devuelve un texto, se cancela
+    el goal y se devuelve FALLO (p. ej., odometría congelada).
+    """
+    from action_msgs.msg import GoalStatus
+    from rclpy.action import ActionClient
+
+    espera = config['espera_servidor_s']
+    cliente = ActionClient(nodo, tipo_accion, nombre_accion)
     try:
-        # 1. Precondición de seguridad: brazo en home
-        fin = nodo.get_clock().now().nanoseconds + int(config['espera_joint_states_s'] * 1e9)
-        while not all(a in articulaciones for a in home):
-            if nodo.get_clock().now().nanoseconds > fin:
-                return error(SIN_ESTADO, 'no llega el estado de las articulaciones')
-            rclpy.spin_once(nodo, timeout_sec=0.1)
-        if not brazo_recogido(articulaciones, home, tolerancia):
-            return error(BRAZO_NO_RECOGIDO,
-                         'el brazo no está en home: ejecuta "home" antes de mover la base')
+        if not cliente.wait_for_server(timeout_sec=espera):
+            return error(SIN_SERVIDOR, f'la acción {nombre_accion} no está disponible')
 
-        # 2. Servidor de la acción disponible
-        cliente = ActionClient(nodo, tipo_accion, nombre_accion)
-        if not cliente.wait_for_server(timeout_sec=espera_servidor):
-            return error(SIN_SERVIDOR, f'la acción {nombre_accion} no está disponible '
-                                       '(¿Nav2 arrancado? En simulación: navigation:=True)')
-
-        # 3. Enviar el goal y esperar el resultado
         nodo.get_logger().info(f'Ejecutando: {descripcion}')
         futuro_goal = cliente.send_goal_async(goal)
-        rclpy.spin_until_future_complete(nodo, futuro_goal, timeout_sec=espera_servidor)
+        esperar(nodo, futuro_goal.done, espera)
         handle = futuro_goal.result()
         if handle is None or not handle.accepted:
             return error(RECHAZADO, f'{descripcion}: goal rechazado')
 
+        def cancelar() -> None:
+            # Primero parar el robot (no depende de lo que tarde el servidor en
+            # atender la cancelación), después cancelar el goal.
+            if al_cancelar:
+                al_cancelar(nodo)
+            futuro_cancel = handle.cancel_goal_async()
+            esperar(nodo, futuro_cancel.done, 2.0)
+
         futuro_res = handle.get_result_async()
-        rclpy.spin_until_future_complete(
-            nodo, futuro_res, timeout_sec=tiempo_max_s + espera_servidor)
+        try:
+            # OJO: NO usar rclpy.spin_until_future_complete: se bloquea en C
+            # hasta que llega algún mensaje y el Ctrl+C no se atiende hasta
+            # entonces (con play_motion2, ~6 s tarde: el brazo acababa el
+            # movimiento). esperar() hace spin_once en pasos de 0,05 s.
+            aviso = []
+
+            def terminado() -> bool:
+                if futuro_res.done():
+                    return True
+                problema_vigilado = vigilar() if vigilar else None
+                if problema_vigilado:
+                    aviso.append(problema_vigilado)
+                return bool(aviso)
+
+            esperar(nodo, terminado, tiempo_max_s + espera)
+        except KeyboardInterrupt:
+            # Ctrl+C: cancelar el goal para que el robot se pare de verdad
+            cancelar()
+            raise
+        if aviso:
+            cancelar()
+            return error(ODOMETRIA, f'{descripcion}: {aviso[0]}; cancelado')
         if not futuro_res.done():
-            handle.cancel_goal_async()
-            rclpy.spin_once(nodo, timeout_sec=0.5)
+            cancelar()
             return error(TIMEOUT, f'{descripcion}: no terminó a tiempo, cancelado')
 
-        estado = futuro_res.result().status
-        if estado == GoalStatus.STATUS_SUCCEEDED:
-            return ok(f'{descripcion}: completado')
-        return error(FALLO, f'{descripcion}: terminó con estado {estado} '
-                            '(posible obstáculo o error de Nav2)')
+        respuesta = futuro_res.result()
+        if respuesta.status != GoalStatus.STATUS_SUCCEEDED:
+            return error(FALLO, f'{descripcion}: terminó con estado {respuesta.status}')
+        problema = revisar(respuesta.result) if revisar else None
+        if problema:
+            return error(FALLO, f'{descripcion}: {problema}')
+        return ok(f'{descripcion}: completado')
+    finally:
+        cliente.destroy()
+
+
+def revisar_trayectoria(resultado) -> Optional[str]:
+    """FollowJointTrajectory puede acabar en SUCCEEDED con error_code != 0."""
+    if resultado.error_code != 0:
+        return f'error_code {resultado.error_code} {resultado.error_string}'.strip()
+    return None
+
+
+def mantener_posicion(nodo, config: dict, controladores: Mapping[str, Sequence[str]]) -> None:
+    """Para en seco: manda a cada controlador "quédate donde estás ahora".
+
+    Cancelar play_motion2 NO detiene la trayectoria que ya envió a los
+    controladores (comprobado en Gazebo: el brazo terminaba el movimiento).
+    Una trayectoria vacía tampoco basta (sigue derivando). Una trayectoria de
+    un punto con la posición actual sí lo para.
+    """
+    from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+
+    todas = [a for arts in controladores.values() for a in arts]
+    actual = leer_articulaciones(nodo, config, todas)
+    if actual is None:
+        nodo.get_logger().error('no se pudo leer la posición para parar los controladores')
+        return
+    for controlador, arts in controladores.items():
+        pub = nodo.create_publisher(JointTrajectory, f'/{controlador}/joint_trajectory', 10)
+        msg = JointTrajectory(joint_names=list(arts))
+        msg.points = [JointTrajectoryPoint(positions=[actual[a] for a in arts],
+                                           time_from_start=duracion_ros(0.3))]
+        pub.publish(msg)
+    esperar(nodo, lambda: False, 0.3)   # dar tiempo a que salgan los mensajes
+    fijada = ', '.join(f'{a}={v:.2f}' for a, v in actual.items())
+    nodo.get_logger().warn(f'movimiento detenido en: {fijada}')
+
+
+# --- Órdenes -------------------------------------------------------------------
+# Una orden sabe ejecutarse sobre un nodo ROS ya creado y devuelve un Resultado.
+
+@dataclass(frozen=True)
+class OrdenAccion:
+    """Enviar un goal ya construido a una acción ROS 2."""
+
+    tipo_accion: object
+    nombre_accion: str
+    goal: object
+    tiempo_max_s: float
+    descripcion: str
+    exige_brazo_home: bool = False
+    revisar: Optional[Callable[[object], Optional[str]]] = None
+    al_cancelar: Optional[Callable[[object], None]] = None
+    vigilar_odometria: bool = False   # base móvil: parar si la odometría se congela
+
+    def ejecutar(self, nodo, config: dict) -> Resultado:
+        vigilar = None
+        if self.vigilar_odometria:
+            vigilante = VigilanteOdometria(nodo, config)
+            problema = vigilante.esperar_viva()
+            if problema:
+                return error(ODOMETRIA, f'{self.descripcion}: {problema}; no se mueve')
+            vigilar = vigilante.problema
+        return enviar_accion(nodo, config, self.tipo_accion, self.nombre_accion,
+                             self.goal, self.tiempo_max_s, self.descripcion, self.revisar,
+                             self.al_cancelar, vigilar)
+
+
+@dataclass(frozen=True)
+class OrdenTrayectoria:
+    """Mover articulaciones a posiciones ya validadas, sin superar velocidad_max.
+
+    La duración depende de dónde están ahora: por eso se calcula al ejecutar.
+    """
+
+    nombre_accion: str
+    articulaciones: Sequence[str]
+    objetivo: Sequence[float]
+    velocidad_max: float      # rad/s o m/s según la articulación
+    duracion_minima_s: float
+    descripcion: str
+    exige_brazo_home: bool = False
+    tolerancia_final: Optional[float] = None  # None: lo decide el controlador
+
+    def ejecutar(self, nodo, config: dict) -> Resultado:
+        from control_msgs.action import FollowJointTrajectory
+        from control_msgs.msg import JointTolerance
+        from trajectory_msgs.msg import JointTrajectoryPoint
+
+        actual = leer_articulaciones(nodo, config, self.articulaciones)
+        if actual is None:
+            return error(SIN_ESTADO, 'no llega el estado de las articulaciones')
+        duracion = duracion_trayectoria([actual[a] for a in self.articulaciones],
+                                        self.objetivo, self.velocidad_max,
+                                        self.duracion_minima_s)
+
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory.joint_names = list(self.articulaciones)
+        goal.trajectory.points = [JointTrajectoryPoint(
+            positions=list(self.objetivo), time_from_start=duracion_ros(duracion))]
+        if self.tolerancia_final is not None:
+            goal.goal_tolerance = [JointTolerance(name=a, position=self.tolerancia_final)
+                                   for a in self.articulaciones]
+        return enviar_accion(nodo, config, FollowJointTrajectory, self.nombre_accion,
+                             goal, duracion + config['tiempo_extra_s'],
+                             f'{self.descripcion} en {duracion:.1f} s', revisar_trayectoria)
+
+
+# --- Punto de entrada común ----------------------------------------------------
+
+def _ejecutar_en_ros(orden, config: dict) -> Resultado:
+    import rclpy
+    from rclpy.signals import SignalHandlerOptions
+    # Sin el manejador de señales de rclpy: con Ctrl+C salta KeyboardInterrupt
+    # pero el contexto ROS sigue vivo, y así se puede mandar "parar" o
+    # cancelar el goal antes de salir.
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    nodo = rclpy.create_node('primitiva')
+    try:
+        if getattr(orden, 'exige_brazo_home', False):
+            problema = comprobar_brazo_home(nodo, config)
+            if problema:
+                return problema
+        return orden.ejecutar(nodo, config)
     finally:
         nodo.destroy_node()
         rclpy.shutdown()
 
 
-# Una primitiva concreta solo define cómo pasar de (valor, velocidad) a un goal.
-Preparar = Callable[[float, Optional[float], LimitesBase, dict],
-                    Tuple[object, str, object, float, str]]
-
-
-def ejecutar_primitiva(descripcion: str, ayuda_valor: str, preparar: Preparar) -> int:
-    """Punto de entrada común: argumentos, validación y ejecución en ROS."""
+def ejecutar_primitiva(descripcion: str,
+                       definir_argumentos: Callable[[argparse.ArgumentParser], None],
+                       preparar: Callable[[argparse.Namespace, dict], object]) -> int:
+    """Argumentos -> validación (sin ROS) -> ejecución en ROS -> "[CODIGO] mensaje"."""
     parser = argparse.ArgumentParser(description=descripcion)
-    parser.add_argument('valor', type=float, help=ayuda_valor)
-    parser.add_argument('--velocidad', type=float, default=None,
-                        help='m/s o rad/s; por defecto, el máximo de primitivas.yaml')
+    definir_argumentos(parser)
     args = parser.parse_args()
 
     config = cargar_config()
     try:
         # La validación ocurre ANTES de arrancar ROS: una orden fuera de
         # límites nunca llega a enviarse.
-        tipo, clave, goal, tiempo_max_s, texto = preparar(
-            args.valor, args.velocidad, limites_desde_config(config), config)
+        orden = preparar(args, config)
     except ErrorLimite as e:
         resultado = error(LIMITE, str(e))
     else:
-        resultado = _ejecutar_en_ros(config, tipo, clave, goal, tiempo_max_s, texto)
+        try:
+            resultado = _ejecutar_en_ros(orden, config)
+        except KeyboardInterrupt:
+            resultado = error(FALLO, 'interrumpido por el usuario (Ctrl+C)')
 
     print(f'[{resultado.codigo}] {resultado.mensaje}')
     return 0 if resultado.exito else 1
+
+
+def argumento_velocidad(parser: argparse.ArgumentParser, unidad: str) -> None:
+    parser.add_argument('--velocidad', type=float, default=None,
+                        help=f'{unidad}; por defecto, el máximo de primitivas.yaml')
