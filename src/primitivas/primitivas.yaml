@@ -1,0 +1,28 @@
+# Parámetros de las primitivas de movimiento.
+# Límites de seguridad del proyecto (CLAUDE.md): base <= 0,2 m/s, giros <= 0,3 rad/s.
+# Cambiar aquí, NUNCA en el código.
+
+limites:
+  velocidad_lineal_max: 0.2   # m/s
+  velocidad_angular_max: 0.3  # rad/s
+  distancia_max: 1.0          # m por orden
+  angulo_max_deg: 180.0       # grados por orden
+  tiempo_extra_s: 5.0         # margen sobre el tiempo teórico del movimiento
+
+# Behaviors de Nav2 (comprueban colisiones con el costmap)
+acciones:
+  avanzar: /drive_on_heading
+  retroceder: /backup
+  girar: /spin
+
+topic_joint_states: /joint_states
+espera_servidor_s: 5.0        # espera máxima a que exista la acción
+espera_joint_states_s: 2.0    # espera máxima al estado de las articulaciones
+
+# Precondición: la base solo se mueve con el brazo recogido.
+# Postura final de "home" de PAL (tiago_bringup/config/motions/tiago_motions_general.yaml)
+brazo_home:
+  articulaciones: [arm_1_joint, arm_2_joint, arm_3_joint, arm_4_joint,
+                   arm_5_joint, arm_6_joint, arm_7_joint]
+  posiciones: [0.50, -1.34, -0.48, 1.94, -1.49, 1.37, 0.0]
+  tolerancia_rad: 0.15

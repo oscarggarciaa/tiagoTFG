@@ -68,9 +68,24 @@ Docker de PAL:
 - El contenedor monta $HOME en solo lectura; la única carpeta escribible es ~/exchange (VM) = /home/user/exchange (contenedor). El workspace ROS vive ahí.
 - Entrar: `ssh tiago-vm` → `docker exec -it -u user tiago-134-dev bash` → `source /opt/pal/alum/setup.bash`.
 - Ventanas (Gazebo/RViz): salen en la pantalla de la VM (DISPLAY=:0). Tras reiniciar o cerrar sesión, ejecutar `xhost +local:` en una terminal del escritorio de la VM.
+- FIX simulación con Nav2 (25/12/2026): el filtro de huella del láser de PAL (pal_laser_filters/LaserScanFootprintFilter) falla en Gazebo ("We need an index channel...") -> /scan vacío -> direct_laser_odometry no publica el frame odom -> controller_server no configura -> behavior_server inactivo -> Nav2 rechaza goals. Solución SOLO en el contenedor: override /home/user/.pal/config/99_fix_laser_filter_sim.yaml (filter2 -> LaserScanRangeFilter neutro). Copia en ~/tiago/pal_config_overrides/ (VM): si se recrea el contenedor, volver a copiarlo con `docker cp`. NO aplicar en el robot real.
+- Para parar/relanzar la simulación: `docker restart tiago-134-dev` (pkill del ros2 launch deja huérfanos gzserver/Nav2 y el siguiente Gazebo muere con exit 255).
+- Prueba en Gazebo (25/12/2026): avanzar 0.3 -> 0.351 m; retroceder 0.2 -> 0.251 m (frenada, +5 cm); girar 45 -> 61.6° (+16.6°): /spin gira a max_rotational_vel=1.0 rad/s del behavior_server (> límite 0.3) -> pendiente rehacer girar.py con cmd_vel + odometría.
 - Simulación: `ros2 launch tiago_gazebo tiago_gazebo.launch.py` (args: navigation, slam, moveit, world_name, tuck_arm, ...). Nav2 NO arranca por defecto (navigation:=True). Los ERROR iniciales de play_motion2 ("not claimed by any active controller") son normales: arranca antes que los controladores.
-- OJO red: dentro del contenedor setup.bash pone ROS_DOMAIN_ID=1 y el script fija ROS_LOCALHOST_ONLY=1 → aislado del robot (bien para casa). En el laboratorio: `export ROS_LOCALHOST_ONLY=0 ROS_DOMAIN_ID=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`.
+- OJO red: dentro del contenedor setup.bash pone ROS_DOMAIN_ID=1 → aislado del robot (dominio 2) solo por el dominio; ROS_LOCALHOST_ONLY NO está activo en las terminales de `docker exec` (comprobado). En el laboratorio: `export ROS_LOCALHOST_ONLY=0 ROS_DOMAIN_ID=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`.
 Alternativa: copiar scripts al robot con scp y ejecutarlos por SSH en ~/oscar_tfg.
+Repositorio y código:
+- GitHub (PÚBLICO): https://github.com/oscarggarciaa/tiagoTFG. Clon principal de código: ~/exchange/tiagoTFG en la VM (= /home/user/exchange/tiagoTFG en el contenedor). El clon de Windows (carpeta del TFG) es para docs; hacer pull antes de editar ahí.
+- Decisión de Oscar (25/12/2026): por ahora SIN paquetes ROS (sin package.xml, setup.py, CMakeLists ni __init__.py). Solo scripts sueltos en src/primitivas/, ejecutables con python3 tras `source /opt/pal/alum/setup.bash` (rclpy y nav2_msgs ya están en el contenedor). Empaquetar más adelante cuando hagan falta launch files, actions propias (exigen CMakeLists + rosidl) o ros2 run.
+- Si se empaqueta: NO usar el nombre `perception` (choca con el metapaquete de ROS Humble). Oscar no quiere prefijo tfg_. Copia de los paquetes anteriores en ~/tiago/backup_src_20261225_095533 (VM).
+- src/primitivas/: avanzar.py, retroceder.py, girar.py (uno por movimiento), comun.py (límites, resultado uniforme, precondición brazo en home, cliente Nav2) y primitivas.yaml (límites y nombres de acciones; nada hardcodeado).
+- Las primitivas de la base usan los behaviors de Nav2 (/drive_on_heading, /backup, /spin), que comprueban colisiones con el costmap. En simulación requieren `navigation:=True`. Las órdenes fuera de límites se rechazan ANTES de arrancar ROS.
+- OJO /spin (Humble): no acepta velocidad en el goal; gira a max_rotational_vel del behavior_server. Comprobar (solo leer) ese valor en el robot real antes de usar girar.py.
+- La base es diferencial: no hay movimiento lateral; "derecha" = girar -90 + avanzar.
+- Brazo (pendiente): 3 niveles — articulaciones (/arm_controller/follow_joint_trajectory), posturas predefinidas (/play_motion2: home, offer, prepare_grasp...), cartesiano con MoveIt (/move_action, con control de colisiones; base de pick/place).
+- Finales de línea LF forzados por .gitattributes.
+Bitácora:
+- BITACORA.md (raíz del repo): al final de cada sesión de trabajo, añadir arriba una entrada con fecha (AAAA-MM-DD), qué se ha hecho, ficheros tocados, conclusiones y pendiente. Sirve de seguimiento y para la memoria del TFG.
 Estilo de código
 Python 3 + rclpy. Un nodo por skill, interfaces claras (actions de ROS 2).
 Comentarios y mensajes en español.
