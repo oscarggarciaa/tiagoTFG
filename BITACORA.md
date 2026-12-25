@@ -16,6 +16,46 @@ Plantilla para cada día:
 
 ---
 
+## 2026-12-25 (3) — Primer planificador LLM: decir y foto
+
+### Qué se ha hecho
+- **Arquitectura en capas**: planificador (Claude) → validador → skills → primitivas. El LLM solo
+  ve las skills de la lista blanca; nunca las primitivas.
+- `src/skills/skills.py`: skills `decir` (altavoz) y `foto` (cámara; la imagen vuelve a Claude
+  para que pueda describirla). Cada skill tiene descripción para el LLM, esquema JSON estricto y
+  la marca `mueve_robot`.
+- `src/planificador/validador.py`: lista blanca, comprobación del esquema y **confirmación humana**
+  para cualquier skill que mueva el robot (ninguna todavía).
+- `src/planificador/planificador.py`: consola `tú> ... / robot> ...` con bucle de herramientas
+  propio sobre la API de Claude (`claude-opus-5-6`, SDK `anthropic` 2.25).
+- **Memoria**: la conversación se guarda entera tras cada orden en `~/exchange/memoria/conversacion.json` y se recupera al arrancar (`--nueva` para empezar de cero). Varias herramientas en una misma respuesta funcionan (se ejecutan en orden y los resultados vuelven juntos).
+- `comun.ejecutar(preparar, **args)`: las primitivas se pueden llamar desde código con la misma
+  validación y el mismo Ctrl+C seguro que desde la línea de comandos.
+- Pruebas: 8 tests nuevos del validador y del bucle con un cliente falso (sin API ni robot), y
+  prueba real de las skills en Gazebo (habla y foto 640x480).
+
+### Ficheros tocados
+- Nuevos: `src/skills/skills.py`, `src/planificador/planificador.py`, `validador.py`,
+  `planificador.yaml`, `.env.example`.
+- `src/primitivas/comun.py` (`ejecutar()`, campo `datos` en `Resultado`), `foto.py` (devuelve la ruta).
+- `CLAUDE.md`: decisión del SDK de Anthropic y cómo ejecutar el planificador.
+- Fuera del repositorio: `~/exchange/pylibs/` (SDK), `~/exchange/pruebas_primitivas/test_planificador.py`.
+
+### Conclusiones
+- Tres tipos de memoria: de la sesión (el historial), entre sesiones (guardar el historial) y del mundo (dónde está cada objeto; irá con la percepción). El historial no se puede recortar: el razonamiento del modelo va firmado y ligado a la conversación exacta.
+- El validador es la pieza de seguridad: aunque la API ya fuerza el esquema (`strict`), se vuelve
+  a comprobar antes de tocar el robot.
+- Un bucle propio cuesta pocas líneas y deja claro dónde está cada control.
+- El historial de la conversación debe quedar siempre válido: una petición de herramienta sin su
+  resultado rompe todas las siguientes.
+
+### Pendiente
+- Prueba de extremo a extremo con la clave de la API (`.env`).
+- Siguientes skills: `mirar` y `postura` (con confirmación), luego `navigate_to` con el mapa semántico.
+- Voz a texto (micrófono) para no tener que escribir.
+
+---
+
 ## 2026-12-25 (2) — Primitivas hasta postura, Ctrl+C seguro y vigilante de odometría
 
 ### Qué se ha hecho

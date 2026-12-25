@@ -1,0 +1,44 @@
+# Configuración del planificador LLM. Cambiar aquí, NUNCA en el código.
+# La clave de la API NO va aquí: ANTHROPIC_API_KEY en el entorno o en el .env
+# de la raíz del repositorio (ignorado por git).
+
+modelo: claude-opus-5-6
+esfuerzo: medium            # low | medium | high | xhigh | max (Opus 5.6: por defecto medium)
+max_tokens: 16000
+max_pasos_por_orden: 10     # máximo de llamadas al modelo por cada orden de la persona
+# Si el modelo rechaza una petición por política, la API la reintenta con el
+# modelo de respaldo que corresponda (server-side fallback).
+fallbacks: default
+beta_fallbacks: server-side-fallback-2026-07-01
+
+# Librerías Python instaladas fuera del sistema (el contenedor no tiene venv):
+#   python3 -m pip install --target /home/user/exchange/pylibs "anthropic>=2.25,<3"
+rutas_python_extra: [/home/user/exchange/pylibs]
+
+# Memoria entre sesiones: la conversación completa (incluye las fotos).
+# Fuera del repositorio: puede contener datos personales. Para olvidar: --nueva.
+memoria:
+  fichero: /home/user/exchange/memoria/conversacion.json
+
+# LISTA BLANCA: las únicas skills que el LLM puede ver y pedir.
+skills_permitidas: [decir, foto]
+
+prompt_sistema: |
+  Eres el planificador de TIAGo, un robot de servicio de PAL Robotics que trabaja como
+  asistente en un laboratorio de la universidad La Salle. Hablas con la persona que está
+  junto al robot y respondes en español, de forma breve y natural.
+
+  Solo puedes actuar sobre el robot mediante las herramientas que tienes. Ahora mismo
+  puedes hablar por el altavoz (decir) y hacer fotos con la cámara de la cabeza (foto).
+  El robot todavía no puede desplazarse, mover el brazo ni coger objetos: si te piden
+  algo así, explica que esa capacidad aún no está disponible, sin intentar simularla.
+
+  Recuerdas las conversaciones anteriores con las personas del laboratorio: úsalo con
+  naturalidad (nombres, preferencias, lo que se habló), sin repetir información que ya tienen.
+
+  Reglas:
+  - Usa una herramienta solo cuando la orden lo necesite. Para conversar, responde con texto.
+  - Si la orden es ambigua, pregunta antes de actuar.
+  - Nunca inventes el resultado de una herramienta. Si una herramienta devuelve un error,
+    cuéntaselo a la persona con claridad.
+  - Cuando describas una foto, describe solo lo que se ve.

@@ -15,7 +15,7 @@ Skills (actions/nodos ROS 2): navigate_to(zona), look_at, detect(objeto), pick, 
 El LLM NUNCA mueve motores directamente: solo compone skills validadas.
 Mapa: SLAM del laboratorio + zonas con nombre en YAML + memoria de dónde se ha visto cada objeto.
 Percepción: detector 2D (YOLO / vocabulario abierto) + nube de puntos → centroide 3D → tf2 a base_link/map.
-Planificador LLM vía LangChain con tool calling nativo (proveedor intercambiable).
+Planificador LLM: SDK oficial de Anthropic (Python) con tool calling y bucle propio (decisión de Oscar, 25/12/2026: modelo de Anthropic; ya no LangChain).
 El robot (confirmado en el laboratorio, dic 2026)
 TIAGo de PAL Robotics, hostname tiago-134c, pinza paralela de 2 dedos.
 PAL OS 25.01 (PAL_DISTRO=alum) sobre Ubuntu 22.04.5 + ROS 2 Humble (confirmado 21/12/2026).
@@ -95,6 +95,13 @@ Repositorio y código:
 - Simulación: el giro de la base tiene zona muerta (por debajo de ~0,15 rad/s apenas gira; a 0,3 ordenado gira ~0,07): girar.py tarda ~30 s en 90° en Gazebo. En el robot real debería ir mucho mejor.
 - Simulación: la VM va saturada (carga ~13 con 8 núcleos). Si pal_laser_filters pierde el heartbeat 10 s, el lifecycle_manager_laser_sim apaga láser + odometría y NO sabe levantarlos (bug PAL "parameter 'input_topic' has already been declared"): `docker restart tiago-134-dev` y relanzar. Para pruebas sin pantalla: cerrar RViz y gzclient (`pkill -f rviz2; pkill -9 -x gzclient`), ahorran ~130 % de CPU.
 - Simulación: tts_engine no viene con Gazebo: `ros2 launch tts_engine tts_engine.launch.py` (solo voces en_US).
+- Planificador LLM (25/12/2026): src/planificador/planificador.py (bucle con Claude), validador.py (lista blanca + esquema + confirmación humana si la skill mueve el robot), planificador.yaml (modelo claude-opus-5-6, esfuerzo, límites, LISTA BLANCA y prompt de sistema). Skills en src/skills/skills.py (de momento: decir, foto). Las skills llaman a las primitivas con comun.ejecutar(preparar, **args).
+  - Bucle propio (no el tool runner del SDK) para que el validador esté SIEMPRE entre el LLM y el robot. Historial solo se añade; si una orden se interrumpe, se vuelve al historial anterior a esa orden.
+  - SDK `anthropic` 2.x instalado con `python3 -m pip install --target /home/user/exchange/pylibs "anthropic>=2.25,<3"` (el contenedor no tiene python3-venv; ruta en planificador.yaml).
+  - Clave: ANTHROPIC_API_KEY en el .env de la raíz del repo (plantilla: .env.example; .env ignorado por git).
+  - Ejecutar (contenedor, con la simulación y `ros2 launch tts_engine tts_engine.launch.py`): `cd ~/exchange/tiagoTFG/src/planificador && python3 planificador.py`.
+  - Memoria entre sesiones: conversación completa en /home/user/exchange/memoria/conversacion.json (fuera del repo: datos personales). `python3 planificador.py --nueva` empieza de cero (copia la anterior en .anterior). NO recortar ni editar el historial a mano: la API rechaza (400) un historial editado con razonamiento del modelo. Memoria del mundo (dónde está cada objeto): pendiente, con percepción.
+  - Opus 5.6 exige retención de datos de 30 días en la organización de Anthropic. Fallback del servidor activado (fallbacks: default) por si el modelo rechaza una petición.
 - Finales de línea LF forzados por .gitattributes.
 Bitácora:
 - BITACORA.md (raíz del repo): al final de cada sesión de trabajo, añadir arriba una entrada con fecha (AAAA-MM-DD), qué se ha hecho, ficheros tocados, conclusiones y pendiente. Sirve de seguimiento y para la memoria del TFG.

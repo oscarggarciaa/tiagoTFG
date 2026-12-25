@@ -46,10 +46,11 @@ class Resultado:
     exito: bool
     codigo: str
     mensaje: str
+    datos: Optional[dict] = None   # información extra para quien llama (p. ej., ruta de la foto)
 
 
-def ok(mensaje: str) -> Resultado:
-    return Resultado(True, OK, mensaje)
+def ok(mensaje: str, datos: Optional[dict] = None) -> Resultado:
+    return Resultado(True, OK, mensaje, datos)
 
 
 def error(codigo: str, mensaje: str) -> Resultado:
@@ -502,6 +503,26 @@ def _ejecutar_en_ros(orden, config: dict) -> Resultado:
         rclpy.shutdown()
 
 
+def ejecutar(preparar: Callable[[object, dict], object], config: Optional[dict] = None,
+             **argumentos) -> Resultado:
+    """Ejecuta una primitiva desde código (lo usan las skills).
+
+    Mismo camino que la línea de comandos: validación sin ROS, ejecución en ROS
+    y Ctrl+C seguro. Los argumentos son los mismos que los del script, por
+    nombre: ejecutar(decir.preparar, texto='Hola', idioma=None).
+    """
+    from types import SimpleNamespace
+    config = config or cargar_config()
+    try:
+        orden = preparar(SimpleNamespace(**argumentos), config)
+    except ErrorLimite as e:
+        return error(LIMITE, str(e))
+    try:
+        return _ejecutar_en_ros(orden, config)
+    except KeyboardInterrupt:
+        return error(FALLO, 'interrumpido por el usuario (Ctrl+C)')
+
+
 def ejecutar_primitiva(descripcion: str,
                        definir_argumentos: Callable[[argparse.ArgumentParser], None],
                        preparar: Callable[[argparse.Namespace, dict], object]) -> int:
@@ -509,20 +530,9 @@ def ejecutar_primitiva(descripcion: str,
     parser = argparse.ArgumentParser(description=descripcion)
     definir_argumentos(parser)
     args = parser.parse_args()
-
-    config = cargar_config()
-    try:
-        # La validación ocurre ANTES de arrancar ROS: una orden fuera de
-        # límites nunca llega a enviarse.
-        orden = preparar(args, config)
-    except ErrorLimite as e:
-        resultado = error(LIMITE, str(e))
-    else:
-        try:
-            resultado = _ejecutar_en_ros(orden, config)
-        except KeyboardInterrupt:
-            resultado = error(FALLO, 'interrumpido por el usuario (Ctrl+C)')
-
+    # La validación ocurre ANTES de arrancar ROS: una orden fuera de límites
+    # nunca llega a enviarse.
+    resultado = ejecutar(preparar, **vars(args))
     print(f'[{resultado.codigo}] {resultado.mensaje}')
     return 0 if resultado.exito else 1
 

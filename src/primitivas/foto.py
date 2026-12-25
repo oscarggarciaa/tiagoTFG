@@ -62,7 +62,9 @@ class OrdenFoto:
         d = distancia_centro(profundidad)
         texto_d = f'{d:.2f} m' if math.isfinite(d) else 'sin dato (muy cerca o muy lejos)'
         alto, ancho = imagen.shape[:2]
-        return ok(f'foto {ancho}x{alto} guardada en {self.ruta}; distancia al centro: {texto_d}')
+        datos = {'ruta': self.ruta, 'distancia_centro_m': d if math.isfinite(d) else None}
+        return ok(f'foto {ancho}x{alto} guardada en {self.ruta}; '
+                  f'distancia al centro: {texto_d}', datos)
 
 
 def argumentos(parser):
@@ -70,8 +72,8 @@ def argumentos(parser):
 
 
 def preparar(args, config):
-    ruta = args.salida or os.path.join(config['camara']['carpeta_fotos'],
-                                       time.strftime('foto_%Y%m%d_%H%M%S.png'))
+    nombre = time.strftime('foto_%Y%m%d_%H%M%S.png')
+    ruta = getattr(args, 'salida', None) or os.path.join(config['camara']['carpeta_fotos'], nombre)
     return OrdenFoto(os.path.abspath(ruta))
 
 
