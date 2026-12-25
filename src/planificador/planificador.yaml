@@ -2,17 +2,22 @@
 # La clave de la API NO va aquí: ANTHROPIC_API_KEY en el entorno o en el .env
 # de la raíz del repositorio (ignorado por git).
 
-modelo: claude-opus-5-6
-esfuerzo: medium            # low | medium | high | xhigh | max (Opus 5.6: por defecto medium)
+# Modelo más pequeño y barato de momento (decisión de Oscar, 25/12/2026).
+# Para más capacidad: claude-sonnet-5-6 o claude-opus-5-6 (y activar fallbacks).
+modelo: claude-haiku-5-5
+esfuerzo: medium            # low | medium | high | xhigh | max (Haiku 5.5: por defecto medium)
 max_tokens: 16000
 max_pasos_por_orden: 10     # máximo de llamadas al modelo por cada orden de la persona
-# Si el modelo rechaza una petición por política, la API la reintenta con el
-# modelo de respaldo que corresponda (server-side fallback).
-fallbacks: default
+# Server-side fallback: si el modelo rechaza una petición por política, la API la
+# reintenta con un modelo de respaldo. Haiku 5.5 NO lo tiene: null = no se envía.
+# Con Opus/Sonnet 5.6: fallbacks: default
+fallbacks: null
 beta_fallbacks: server-side-fallback-2026-07-01
 
 # Librerías Python instaladas fuera del sistema (el contenedor no tiene venv):
-#   python3 -m pip install --target /home/user/exchange/pylibs "anthropic>=2.25,<3"
+#   python3 -m pip install --target /home/user/exchange/pylibs "anthropic>=2.25,<3" "brotli>=1.2"
+# brotli: el del sistema (1.0.9, Ubuntu 22.04) rompe al descomprimir las respuestas
+# de la API (TypeError: process() takes no keyword arguments).
 rutas_python_extra: [/home/user/exchange/pylibs]
 
 # Memoria entre sesiones: la conversación completa (incluye las fotos).

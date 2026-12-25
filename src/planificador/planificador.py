@@ -124,6 +124,9 @@ class Planificador:
 
     def _pedir(self):
         c = self.config
+        extra = {}
+        if c.get('fallbacks'):   # no todos los modelos lo admiten (Haiku 5.5 no)
+            extra = {'betas': [c['beta_fallbacks']], 'fallbacks': c['fallbacks']}
         return self.cliente.beta.messages.create(
             model=c['modelo'],
             max_tokens=c['max_tokens'],
@@ -132,8 +135,7 @@ class Planificador:
             messages=self.mensajes,
             output_config={'effort': c['esfuerzo']},
             cache_control={'type': 'ephemeral'},   # system + tools se reutilizan
-            betas=[c['beta_fallbacks']],
-            fallbacks=c['fallbacks'],
+            **extra,
         )
 
     def _ejecutar_herramientas(self, contenido) -> list:
@@ -265,8 +267,10 @@ def main() -> int:
             print('  (si el error es del historial guardado, prueba con --nueva)')
         except anthropic.APIStatusError as e:
             print(f'  [error] API {e.status_code}: {e.message}')
-        except anthropic.APIConnectionError:
-            print('  [error] sin conexión con la API (¿hay internet en la VM?)')
+        except anthropic.APIConnectionError as e:
+            # El SDK mete aquí cualquier fallo de la capa HTTP, no solo la red:
+            # se muestra la causa real (p. ej., un brotli antiguo, ver planificador.yaml).
+            print(f'  [error] fallo de conexión con la API: {e.__cause__ or e!r}')
 
 
 if __name__ == '__main__':

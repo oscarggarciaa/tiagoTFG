@@ -49,8 +49,20 @@ Plantilla para cada día:
 - El historial de la conversación debe quedar siempre válido: una petición de herramienta sin su
   resultado rompe todas las siguientes.
 
+### Problema encontrado al probar con la clave real
+- `[error] sin conexión con la API`, pero la red funcionaba. Causa: el SDK envuelve como
+  `APIConnectionError` cualquier fallo HTTP; el real era `TypeError: process() takes no keyword
+  arguments` al descomprimir la respuesta con el `brotli` 1.0.9 del sistema. Con una clave falsa
+  no salía (el 401 no viene comprimido). Arreglo: `brotli>=1.2` en `~/exchange/pylibs`, y el
+  planificador ahora muestra la causa real del error.
+- Lección: un mensaje de error "amable" que oculta la causa hace perder tiempo. Mostrar siempre la causa.
+
+- **Prueba de extremo a extremo OK** con `claude-haiku-5-5` (se cambió a Haiku 5.5, el modelo más
+  barato; sin fallback del servidor, que Haiku no admite): "di hola en voz alta" -> Claude eligió
+  `decir`, el validador lo dejó pasar y el robot simulado habló.
+
 ### Pendiente
-- Prueba de extremo a extremo con la clave de la API (`.env`).
+- Probar `foto` ("¿qué ves?") y la memoria entre sesiones con la API real.
 - Siguientes skills: `mirar` y `postura` (con confirmación), luego `navigate_to` con el mapa semántico.
 - Voz a texto (micrófono) para no tener que escribir.
 
