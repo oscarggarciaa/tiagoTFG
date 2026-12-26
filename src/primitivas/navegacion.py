@@ -5,8 +5,8 @@ el costmap y se localiza con AMCL. Las zonas (nombre -> x, y, orientación) est�
 en el fichero de zonas de primitivas.yaml (base.navegacion.fichero_zonas).
 Precondición: brazo en home.
 
-    python3 ir_a.py --lista       # zonas disponibles
-    python3 ir_a.py centro
+    python3 navegacion.py --lista       # zonas disponibles
+    python3 navegacion.py centro
 
 El goal de NavigateToPose no lleva velocidad: se limita con el topic speed_limit
 de Nav2, repetido durante toda la navegación. Si nadie lo escucha, NO se navega.

@@ -315,7 +315,7 @@ def enviar_accion(nodo, config: dict, tipo_accion, nombre_accion: str, goal,
     servidores que no paran el robot al cancelar (play_motion2).
     vigilar() se consulta mientras se espera. Si devuelve un texto, se cancela el
     goal y se devuelve ODOMETRIA (odometría congelada). Si devuelve un Resultado,
-    se cancela el goal y se devuelve ese Resultado (p. ej., ir_a: "ya ha llegado"
+    se cancela el goal y se devuelve ese Resultado (p. ej., navegacion: "ya ha llegado"
     o "no avanza").
     """
     from action_msgs.msg import GoalStatus
@@ -513,7 +513,7 @@ def ejecutar(preparar: Callable[[object, dict], object], config: Optional[dict] 
 
     Mismo camino que la línea de comandos: validación sin ROS, ejecución en ROS
     y Ctrl+C seguro. Los argumentos son los mismos que los del script, por
-    nombre: ejecutar(decir.preparar, texto='Hola', idioma=None).
+    nombre: ejecutar(talk.preparar, texto='Hola', idioma=None).
     """
     from types import SimpleNamespace
     config = config or cargar_config()

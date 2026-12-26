@@ -1,5 +1,5 @@
 <!--
-  Árbol de comportamiento de Nav2 para ir_a.py. Copia del de PAL
+  Árbol de comportamiento de Nav2 para navegacion.py. Copia del de PAL
   (pal_navigation_cfg: navigate_to_pose_w_replanning_and_recovery_wo_backup.xml)
   SIN la recuperación Spin: giraba 180° a 1,0 rad/s (max_rotational_vel del
   behavior_server) ignorando el límite de velocidad del proyecto (0,3 rad/s).

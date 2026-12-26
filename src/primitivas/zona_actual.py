@@ -1,7 +1,7 @@
 """Herramienta para marcar zonas (SOLO LECTURA: no mueve nada).
 
 Imprime la posición actual del robot en el mapa en el formato del fichero de
-zonas. Uso: llevar el robot al sitio (con ir_a, el mando o RViz) y ejecutar
+zonas. Uso: llevar el robot al sitio (con navegacion.py, el mando o RViz) y ejecutar
 
     python3 zona_actual.py mesa_1
 

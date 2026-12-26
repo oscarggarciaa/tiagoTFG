@@ -22,9 +22,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..', 'primitivas'))
 
 import comun  # noqa: E402
-import decir as primitiva_decir  # noqa: E402
+import talk as primitiva_talk  # noqa: E402
 import foto as primitiva_foto  # noqa: E402
-import ir_a as primitiva_ir_a  # noqa: E402
+import navegacion as primitiva_navegacion  # noqa: E402
 import mirar as primitiva_mirar  # noqa: E402
 import pinza as primitiva_pinza  # noqa: E402
 import postura as primitiva_postura  # noqa: E402
@@ -65,15 +65,15 @@ def _desde_resultado(r: comun.Resultado) -> ResultadoSkill:
     return ResultadoSkill(r.exito, r.codigo, f'[{r.codigo}] {r.mensaje}')
 
 
-# --- decir ------------------------------------------------------------------------
+# --- talk -------------------------------------------------------------------------
 
-def _decir(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_decir.preparar,
+def _talk(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_talk.preparar,
                                            texto=entrada['texto'], idioma=None))
 
 
-DECIR = Skill(
-    nombre='decir',
+TALK = Skill(
+    nombre='talk',
     descripcion=(
         'Dice una frase en voz alta por el altavoz del robot (síntesis de voz). '
         'Úsala cuando la persona pida que el robot hable, salude o anuncie algo en voz alta. '
@@ -89,7 +89,7 @@ DECIR = Skill(
         'additionalProperties': False,
     },
     mueve_robot=False,
-    funcion=_decir,
+    funcion=_talk,
 )
 
 
@@ -248,18 +248,18 @@ POSTURA = Skill(
 )
 
 
-# --- ir_a -------------------------------------------------------------------------
+# --- navegacion ----------------------------------------------------------------------
 
-_ZONAS = primitiva_ir_a.cargar_zonas(CONFIG)
+_ZONAS = primitiva_navegacion.cargar_zonas(CONFIG)
 
 
-def _ir_a(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_ir_a.preparar, config=CONFIG,
+def _navegacion(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_navegacion.preparar, config=CONFIG,
                                            zona=entrada['zona'], lista=False))
 
 
-IR_A = Skill(
-    nombre='ir_a',
+NAVEGACION = Skill(
+    nombre='navegacion',
     descripcion=(
         'Desplaza el robot por el mapa hasta una zona con nombre; Nav2 calcula la ruta y '
         'esquiva obstáculos. Zonas: '
@@ -275,11 +275,11 @@ IR_A = Skill(
         'zona': {'type': 'string', 'enum': list(_ZONAS)},
     }),
     mueve_robot=True,
-    funcion=_ir_a,
+    funcion=_navegacion,
 )
 
 
 # Registro de todas las skills que existen. Cuáles puede usar el LLM lo decide
 # la lista blanca de planificador.yaml (el validador), no este registro.
-REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (DECIR, FOTO, MIRAR, TORSO, PINZA, POSTURA,
-                                                    IR_A)}
+REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (TALK, FOTO, MIRAR, TORSO, PINZA, POSTURA,
+                                                    NAVEGACION)}

@@ -1,7 +1,7 @@
 """Primitiva: decir una frase por el altavoz (síntesis de voz de PAL).
 
-    python3 decir.py "Hola, soy TIAGo"
-    python3 decir.py "Hello" --idioma en_US
+    python3 talk.py "Hola, soy TIAGo"
+    python3 talk.py "Hello" --idioma en_US
 
 Espera a que termine de hablar. En simulación hay que arrancar antes el
 motor de voz (no viene con Gazebo):

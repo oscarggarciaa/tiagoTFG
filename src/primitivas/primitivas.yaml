@@ -47,7 +47,7 @@ base:
     factor_tiempo: 4.0          # tiempo máx = teórico x factor (+ margen): la base real
                                 # gira algo más lento de lo ordenado; en Gazebo, mucho más
     sin_avance_s: 3.0           # si en este tiempo no gira ni 0,5°: FALLO (bloqueada)
-  # ir_a: navegación de Nav2 a una zona con nombre del mapa (planifica la ruta y
+  # navegacion.py: navegación de Nav2 a una zona con nombre del mapa (planifica la ruta y
   # esquiva obstáculos con el costmap). Las zonas están en fichero_zonas.
   navegacion:
     accion: /navigate_to_pose

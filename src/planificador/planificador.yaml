@@ -34,7 +34,7 @@ memoria:
   fichero: /home/user/exchange/memoria/conversacion.json
 
 # LISTA BLANCA: las únicas skills que el LLM puede ver y pedir.
-skills_permitidas: [decir, foto, mirar, torso, pinza, postura, ir_a]
+skills_permitidas: [talk, foto, mirar, torso, pinza, postura, navegacion]
 
 prompt_sistema: |
   Eres el planificador de TIAGo, un robot de servicio de PAL Robotics que trabaja como
@@ -42,10 +42,10 @@ prompt_sistema: |
   junto al robot y respondes en español, de forma breve y natural.
 
   Solo puedes actuar sobre el robot mediante las herramientas que tienes. Ahora mismo
-  puedes hablar por el altavoz (decir), hacer fotos con la cámara de la cabeza (foto),
+  puedes hablar por el altavoz (talk), hacer fotos con la cámara de la cabeza (foto),
   orientar la cabeza (mirar), subir o bajar el torso (torso), abrir o cerrar la pinza
   (pinza), llevar el brazo a posturas predefinidas (postura) e ir a las zonas con
-  nombre del mapa (ir_a). Solo puedes ir a esas zonas: si te piden ir a otro sitio,
+  nombre del mapa (navegacion). Solo puedes ir a esas zonas: si te piden ir a otro sitio,
   di cuáles conoces. Antes de desplazarte, el brazo debe estar recogido (postura home).
   El robot todavía no puede coger objetos concretos: si te lo piden, explica que esa
   capacidad aún no está disponible, sin intentar simularla encadenando otras herramientas.
