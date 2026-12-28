@@ -20,12 +20,33 @@ import argparse
 from dataclasses import dataclass
 import math
 import os
+import sys
 import time
 from typing import Callable, Dict, Iterable, Mapping, Optional, Sequence
 
 import yaml
 
 RUTA_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'primitivas.yaml')
+
+
+def _anadir_rutas_python(ruta_config: str = RUTA_CONFIG) -> None:
+    """Pone DELANTE del sistema las librerías instaladas con pip --target (python.rutas_extra).
+
+    Tiene que pasar antes de que nada importe numpy: torch y ultralytics (detectar.py)
+    necesitan numpy 1.26 y Ubuntu 22.04 trae el 1.21. Con un solo numpy para todo el
+    proceso no hay mezcla (ROS y cv_bridge funcionan con el 1.26: comprobado).
+    """
+    try:
+        with open(ruta_config, encoding='utf-8') as f:
+            rutas = ((yaml.safe_load(f) or {}).get('python') or {}).get('rutas_extra') or []
+    except OSError:
+        return
+    for ruta in reversed(rutas):
+        if os.path.isdir(ruta) and ruta not in sys.path:
+            sys.path.insert(0, ruta)
+
+
+_anadir_rutas_python()
 
 
 # --- Resultado uniforme --------------------------------------------------------

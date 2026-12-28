@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 import comun  # noqa: E402
 import talk as primitiva_talk  # noqa: E402
+import detectar as primitiva_detectar  # noqa: E402
 import foto as primitiva_foto  # noqa: E402
 import navegacion as primitiva_navegacion  # noqa: E402
 import mirar as primitiva_mirar  # noqa: E402
@@ -123,6 +124,57 @@ FOTO = Skill(
     },
     mueve_robot=False,
     funcion=_foto,
+)
+
+
+# --- detectar ---------------------------------------------------------------------
+
+_PERCEPCION = CONFIG['percepcion']
+
+
+def _detectar(entrada: dict) -> ResultadoSkill:
+    r = comun.ejecutar(primitiva_detectar.preparar, objetos=entrada['objetos'], modelo=None,
+                       salida=None)
+    base = _desde_resultado(r)
+    if not r.exito or not r.datos.get('ruta'):
+        return base
+    with open(r.datos['ruta'], 'rb') as f:
+        imagen = f.read()
+    return ResultadoSkill(True, r.codigo, base.texto, imagen)
+
+
+DETECTAR = Skill(
+    nombre='detectar',
+    descripcion=(
+        'Busca objetos con la cámara de la cabeza y te dice dónde están en 3D. No mueve nada. '
+        'En "objetos" pon qué buscar EN INGLÉS y con palabras generales ("can", "box", '
+        '"bottle", "cup"); hasta '
+        f'{_PERCEPCION["max_objetos"]} separados por comas. '
+        'Para cada detección devuelve la confianza (0-1), la distancia y la posición en metros '
+        'en base_footprint (x hacia delante, y a la izquierda, z hacia arriba, desde el suelo '
+        'bajo el robot) y en map si el robot está localizado; y la imagen con las cajas '
+        'numeradas. '
+        'IMPORTANTE: las posiciones son fiables, las ETIQUETAS NO: el detector suele poner la '
+        'palabra pedida al objeto más llamativo aunque sea otra cosa (p. ej. llama "red mug" a '
+        'un bote de patatas), incluso con confianza alta. Decide qué es cada caja mirando la '
+        'imagen y refiérete a ella por su número; si ninguna es lo que buscan, dilo. '
+        'Los nombres muy concretos ("chips can") a menudo no encuentran nada: usa uno general. '
+        f'Solo mide distancias entre {_PERCEPCION["distancia_min_m"]} y '
+        f'{_PERCEPCION["distancia_max_m"]} m. '
+        'Si no ve nada, prueba a mirar hacia otro lado (p. ej. hacia abajo si está en una '
+        'mesa) y vuelve a buscar.'
+    ),
+    esquema={
+        'type': 'object',
+        'properties': {
+            'objetos': {'type': 'string',
+                        'description': 'Qué buscar, en inglés; varios separados por comas.'},
+        },
+        'required': ['objetos'],
+        'additionalProperties': False,
+    },
+    mueve_robot=False,
+    funcion=_detectar,
 )
 
 
@@ -281,5 +333,5 @@ NAVEGACION = Skill(
 
 # Registro de todas las skills que existen. Cuáles puede usar el LLM lo decide
 # la lista blanca de planificador.yaml (el validador), no este registro.
-REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (TALK, FOTO, MIRAR, TORSO, PINZA, POSTURA,
-                                                    NAVEGACION)}
+REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (TALK, FOTO, DETECTAR, MIRAR, TORSO, PINZA,
+                                                    POSTURA, NAVEGACION)}

@@ -140,3 +140,33 @@ camara:
   topic_rgb: /head_front_camera/rgb/image_raw
   topic_profundidad: /head_front_camera/depth/image_raw
   carpeta_fotos: /tmp           # en el contenedor solo es escribible ~/exchange y /tmp
+
+# --- Librerías extra ----------------------------------------------------------------
+# Instaladas con pip --target (el contenedor no tiene python3-venv). comun.py las pone
+# delante de las del sistema al importarse. Si la carpeta no existe, se ignora.
+#   pylibs_vision: torch (CPU), ultralytics, CLIP y numpy<2 (ver BITACORA 2026-12-28)
+python:
+  rutas_extra: [/home/user/exchange/pylibs_vision]
+
+# --- Percepción (detectar.py) -------------------------------------------------------
+# Detector 2D + profundidad -> punto 3D -> tf2. Se ejecuta en el portátil (CPU), no en
+# el robot: el robot solo manda las imágenes.
+percepcion:
+  modelo: yolo_world            # yolo_world (vocabulario abierto, texto en inglés)
+                                # | yolo (80 clases fijas de COCO)
+  pesos:
+    yolo_world: /home/user/exchange/modelos/yolov8s-worldv2.pt
+    yolo: /home/user/exchange/modelos/yolov8n.pt
+  carpeta_modelos: /home/user/exchange/modelos   # aquí descarga ultralytics CLIP y pesos
+  hilos_cpu: 4                  # la simulación ya usa la VM: no quitarle todos los núcleos
+  topic_info_profundidad: /head_front_camera/depth/camera_info
+  confianza_min: 0.10           # YOLO-World da confianzas bajas (0,1-0,5) con clases raras
+  max_detecciones: 5
+  nms_agnostico: true           # una etiqueta por caja aunque se pidan varias clases
+  max_objetos: 4                # nombres distintos por consulta
+  max_caracteres: 80
+  fraccion_centro_caja: 0.4     # parte central de la caja con la que se mide la distancia
+  distancia_min_m: 0.4          # rango fiable de la Orbbec Astra S (0,4-2 m)
+  distancia_max_m: 2.0
+  frames_destino: [base_footprint, map]   # map solo si hay localización (Nav2/AMCL)
+  espera_tf_s: 1.0

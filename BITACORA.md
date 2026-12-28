@@ -16,6 +16,52 @@ Plantilla para cada día:
 
 ---
 
+## 2026-12-28 — Percepción: detectar objetos y situarlos en 3D
+
+### Qué se ha hecho
+- **Primitiva `detectar.py`** (solo lectura): busca objetos por texto en inglés con
+  **YOLO-World** (vocabulario abierto, sin dataset propio), mide la distancia con la cámara de
+  profundidad (mediana del centro de la caja), calcula el punto 3D con el modelo pinhole y la
+  calibración (`camera_info`) y lo pasa con tf2 a `base_footprint` y a `map`. Guarda la imagen
+  con las cajas numeradas.
+- **Skill `detectar`** para el LLM: no mueve nada; devuelve el texto y la imagen.
+- **Instalación** en el contenedor sin tocar el sistema: torch (CPU), ultralytics y CLIP en
+  `~/exchange/pylibs_vision`, con `numpy<2` para no romper ROS. `comun.py` añade esa carpeta al
+  principio del path antes de que nada importe numpy.
+- Telemetría de ultralytics desactivada y carpeta de pesos fija.
+- Validación del texto de entrada (inglés, sin caracteres raros ni de control).
+- Tests de la lógica pura (texto, filtrado, profundidad, pinhole, transformadas).
+
+### Ficheros tocados
+- Nuevo: `src/primitivas/detectar.py`.
+- `src/primitivas/comun.py` (rutas extra de Python), `primitivas.yaml` (secciones `python` y
+  `percepcion`), `src/skills/skills.py` (skill `detectar`), `src/planificador/planificador.yaml`
+  (lista blanca y prompt).
+- Fuera del repo: `test_detectar.py` (105 tests pasan en total).
+
+### Conclusiones
+- En Gazebo (mundo `objects_on_table`, cabeza a -30°), **las posiciones son fiables**: 2-4 cm de
+  error frente a las poses reales (la cámara ve la cara frontal, no el centro).
+- **Las etiquetas no**: el objeto más llamativo se queda con la palabra pedida ("red mug" 0,92 o
+  "bottle" 0,88 sobre un bote de Pringles) y los nombres concretos ("chips can") no encuentran
+  nada. La confianza de YOLO-World mide parecido con el texto, no certeza.
+- Diseño resultante: **YOLO localiza y Claude identifica** la caja mirando la imagen numerada.
+  Probado con el planificador: Claude situó bien los cuatro objetos y avisó de que las etiquetas
+  no eran fiables.
+- Con la cabeza recta la mesa queda cortada; -40° corta el fondo; -30° va bien a ~1 m.
+- Se necesita NMS agnóstico al pedir varias clases (si no, la misma caja sale dos veces).
+- CPU: 0,1-0,2 s por imagen; la primera llamada de cada proceso ~12 s (carga torch y CLIP).
+
+### Pendiente
+- Laboratorio: comprobar que la profundidad de la Orbbec está registrada con la RGB; fotos de
+  los objetos reales con luz de mañana y tarde; medir aciertos y error de posición; decidir si
+  hace falta un dataset propio.
+- Retoques: "a X m de la cámara" en la salida; fotos en `~/exchange/fotos`; pista de -30° en
+  `mirar`.
+- Manipulación (`coger` / `dejar`) con MoveIt.
+
+---
+
 ## 2026-12-26 — Skills de cabeza, torso, pinza y posturas; navegación a zonas
 
 ### Qué se ha hecho
