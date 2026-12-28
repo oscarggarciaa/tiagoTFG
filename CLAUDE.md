@@ -113,6 +113,11 @@ Repositorio y código:
   - ultralytics: detectar.py fija weights_dir (por defecto relativo al directorio actual) y sync=False (por defecto manda estadísticas de uso).
   - Resultados en Gazebo (mundo objects_on_table, cabeza -30°): posiciones con 2-4 cm de error; las ETIQUETAS NO son fiables (el objeto más llamativo se queda la palabra pedida: "red mug" 0,92 sobre los pringles; nombres concretos no detectan nada). Diseño: YOLO localiza y Claude identifica la caja mirando la imagen. NMS agnóstico activado. CPU: inferencia 0,1-0,2 s; primera llamada por proceso ~12 s.
   - En sim, profundidad y RGB comparten frame (head_front_camera_color_optical_frame) y 640x480. EN EL ROBOT REAL comprobar que la profundidad está registrada con la RGB (si no, distancias en el píxel equivocado).
+- Coger (28/12/2026): src/primitivas/coger.py N (caja N de la última detección, guardada por detectar en /home/user/exchange/percepcion/ultima_deteccion.json) + skill `coger` (mueve_robot). Config `manipulacion` en primitivas.yaml. Agarre lateral, pinza horizontal (cuaternión de yaw), grupo arm_torso; solo objetos de pie, diámetro <= 7 cm y alto >= ~10,5 cm.
+  - `gripper_grasping_frame` está 2,2 cm DELANTE DE LA PALMA, no entre las yemas (dedos hasta 10 cm más allá): no llevarlo al centro del objeto (la palma lo empuja). Ver palma_m / holgura_palma_m.
+  - Planificar el pre-agarre en plan_only y comprobar la recta desde el estado final del plan; ejecutar ESA recta. Ralentizar los caminos cartesianos (salen a velocidad máxima).
+  - Comprobar agarre con la suma de los dedos (independientes). Volver a detectar justo antes de coger.
+  - Gazebo: la base se desliza ~2 cm al mover el brazo (la odometría no lo ve); apretar un objeto lo lanza (sin plugin de agarre); `gz model -m tiago` (teleport del robot) rompe la física: reiniciar el contenedor. Secuencia validada en Gazebo salvo el agarre físico.
 - Windows: suspensión desactivada (powercfg standby-timeout-ac/dc 0) para que no se pare la VM con la simulación. Revertir: powercfg /change standby-timeout-ac 5 y -dc 3.
 - Finales de línea LF forzados por .gitattributes.
 Bitácora:

@@ -16,6 +16,85 @@ Plantilla para cada día:
 
 ---
 
+## 2026-12-28 (3) — Código de coger: primitiva, skill y pruebas
+
+### Qué se ha hecho
+- `detectar.py` estima el tamaño de cada objeto (radio por el ancho de la caja, alto y altura
+  de la mesa con la profundidad de las filas de arriba y abajo de la caja) y guarda la última
+  detección en `/home/user/exchange/percepcion/ultima_deteccion.json`.
+- `comun.enviar_accion` devuelve el resultado de la acción en `datos['resultado']`.
+- Nueva primitiva `coger.py N` (caja N de la última detección) y skill `coger` (mueve el robot,
+  en la lista blanca; prompt actualizado). Secuencia: volver a detectar y reencontrar la caja,
+  escena de MoveIt (losa de mesa, vecinos, objetivo), abrir, probar ángulos (pre-agarre
+  plan_only + recta comprobada desde su final), pre-agarre, recta, cerrar suave, comprobar
+  dedos, adjuntar y levantar 10 cm; si falla, abre y se retira. Limpia la escena al acabar.
+- Sección `manipulacion` en primitivas.yaml (todos los parámetros).
+- Tests fuera del repo: `test_coger.py` (lógica pura + preparar sin ROS); 156 pasan; flake8 limpio.
+
+### Conclusiones
+- `gripper_grasping_frame` NO está entre las yemas: está 2,2 cm delante de la palma (URDF y STL:
+  palma hasta z -0.108 de gripper_link, frame en -0.13, dedos hasta -0.23). Llevarlo al centro
+  del objeto hacía que la palma lo empujara. Ahora se deja el centro a radio + 1,5 cm de la palma.
+- La comprobación de agarre mira la SUMA de los dedos: son independientes y con el objeto
+  descentrado uno llega a su posición y el otro no.
+- Gazebo: la base se desliza 2 cm hacia atrás al mover el brazo y la odometría de ruedas no lo
+  ve (no hay frame odom sin navegación). Teletransportar el robot con `gz model` rompe la física.
+- Gazebo: toda la secuencia funciona (planifica a -15°, llega sin tocar la lata, cierra, detecta
+  agarre/no agarre, se retira), pero al apretar la lata sale disparada (contactos ODE, sin plugin
+  de agarre). En una prueba la levantó 3 mm antes de salir volando.
+- Las esperas de ejecución usan `factor_tiempo` (Gazebo va más lento que el reloj).
+
+### Pendiente
+- Agarre físico en Gazebo: probar un plugin de agarre solo para simulación (gazebo_grasp_fix /
+  link attacher) o validar directamente en el robot real (con Oscar y la seta a mano).
+- En el robot real: comprobar el registro profundidad-RGB antes de fiarse de las medidas.
+- Soltar/entregar (place) y quitar el objeto adjunto de la escena al soltarlo.
+
+## 2026-12-28 (2) — Primeros experimentos de agarre con MoveIt (Gazebo)
+
+### Qué se ha hecho
+- Exploración de MoveIt en la simulación: `/move_action`, `/execute_trajectory`,
+  `/compute_ik`, `/compute_fk`, `/compute_cartesian_path` y `/apply_planning_scene`. Grupo
+  `arm_torso` (torso + 7 articulaciones) y enlace de agarre `gripper_grasping_frame` (15 cm por
+  delante de `arm_tool_link`; su eje x es la dirección de aproximación).
+- Experimentos fuera del repo (`~/exchange/pruebas_primitivas/experimentos_coger/`): barridos de
+  IK/FK, orientaciones y ángulos de aproximación, y una secuencia de agarre lateral completa.
+
+### Conclusiones
+- **Orientación**: pinza horizontal con cuaternio identidad (respecto a la base) = dedos que se
+  abren de lado a lado (eje y), lo correcto para objetos de pie.
+- **Alcance**: el brazo está montado a la derecha; apuntando exactamente al frente (yaw 0) casi
+  nunca sale plan. Como un cilindro es simétrico, se prueban varios yaw (0, ±15, ±30...); en las
+  pruebas funcionó +15° o -15°.
+- **Objetos bajos** (cubo de 6 cm): de lado la palma choca con la mesa; desde arriba o inclinado
+  el brazo no llega lo bastante abajo. Se dejan para más adelante. Los objetos altos (latas,
+  botes) sí se pueden coger de lado.
+- **Comprobar antes de mover**: planificar el pre-agarre sin ejecutarlo, calcular la recta de
+  aproximación desde la postura final de ese plan y ejecutar solo si sale al 100 %. Y ejecutar
+  ESA recta ya comprobada: recalcularla desde la postura real puede fallar (38 %) por milésimas
+  de radián.
+- **Gazebo**: si la pinza toca o aprieta un objeto con fuerza, el motor de física lo dispara
+  (bote de Pringles a 8 m) y puede llegar a colgar la simulación y desplazar la base. Cerrar
+  hasta el diámetro menos 1 cm, no hasta 0. El bote de Pringles (8 cm en una pinza de 9 cm) es
+  demasiado justo; la lata de Bifrutas (5 cm) es buen objetivo.
+- **Secuencia final sin tirar nada** (pre-agarre → recta al 10 % → cierre suave → subir 10 cm),
+  pero NO cogió la lata: un intento anterior la había movido 4-5 cm y se usó la detección vieja.
+  Hay que detectar justo antes de coger.
+- **Comprobar el agarre**: si los dedos llegan a la posición ordenada, no hay nada entre ellos;
+  con objeto se paran en su radio.
+- El experimento usaba posiciones del mundo como si fueran de `base_footprint`: error mío.
+  Las posiciones deben venir siempre de `detectar` (relativas a la base en ese momento).
+
+### Pendiente
+- Primitiva y skill `coger`: detectar justo antes, escena (mesa + objetos), varios yaw,
+  pre-agarre y recta comprobados, cierre suave, comprobar dedos, subir, postura de transporte.
+  Abortar en el primer fallo. Al 10 % de velocidad.
+- Estimar la mesa (altura, borde) y el tamaño del objeto a partir de la percepción, en lugar
+  de valores fijos.
+- `dejar` (place) y una postura de transporte segura con el objeto.
+
+---
+
 ## 2026-12-28 — Percepción: detectar objetos y situarlos en 3D
 
 ### Qué se ha hecho
