@@ -107,6 +107,33 @@ def profundidad_caja(profundidad, caja: Caja, fraccion: float) -> float:
     return float(np.median(validos)) if validos.size else math.nan
 
 
+def profundidad_fila(profundidad, caja: Caja, fila: float, fraccion: float,
+                     alto_ventana: int = 2) -> float:
+    """Distancia (m) en una fila de la caja: fila=0 arriba, fila=1 abajo.
+
+    Para estimar la parte de arriba y la base del objeto. Mediana de una franja de
+    2*alto_ventana+1 filas y `fraccion` del ancho centrada. NaN si no hay datos.
+    """
+    import numpy as np
+    alto, ancho = profundidad.shape[:2]
+    x1, y1, x2, y2 = caja
+    cx = (x1 + x2) / 2.0
+    mx = max(1.0, (x2 - x1) * fraccion / 2.0)
+    v = int(round(y1 + (y2 - y1) * fila))
+    xa, xb = max(0, int(cx - mx)), min(ancho, int(math.ceil(cx + mx)))
+    ya, yb = max(0, v - alto_ventana), min(alto, v + alto_ventana + 1)
+    zona = profundidad[ya:yb, xa:xb].astype(float)
+    if profundidad.dtype == np.uint16:
+        zona = zona / 1000.0
+    validos = zona[np.isfinite(zona) & (zona > 0)]
+    return float(np.median(validos)) if validos.size else math.nan
+
+
+def ancho_metrico(ancho_px: float, z: float, fx: float) -> float:
+    """Ancho real (m) de algo que ocupa ancho_px píxeles a distancia z (modelo pinhole)."""
+    return ancho_px * z / fx
+
+
 def pixel_a_3d(u: float, v: float, z: float, k: Sequence[float]) -> Punto:
     """Modelo pinhole: píxel (u, v) a distancia z -> punto en el frame óptico de la cámara.
 
@@ -137,10 +164,24 @@ def describir(objeto: dict) -> str:
     texto = f'"{objeto["objeto"]}" ({objeto["confianza"]:.2f})'
     if objeto['distancia_m'] is None:
         return texto + ' sin distancia (fuera del rango de la cámara de profundidad)'
-    texto += f' a {objeto["distancia_m"]:.2f} m'
+    texto += f' a {objeto["distancia_m"]:.2f} m de la cámara'
     for frame, p in objeto['posiciones'].items():
         texto += f'; {frame} ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})'
+    if objeto.get('radio_m') is not None and objeto.get('alto_m') is not None:
+        texto += (f'; unos {objeto["radio_m"] * 200:.0f} cm de ancho y '
+                  f'{objeto["alto_m"] * 100:.0f} cm de alto')
     return texto
+
+
+def guardar_json(ruta: str, datos: dict) -> None:
+    """Escribe el JSON de forma atómica (fichero temporal + rename): quien lo lea
+    nunca ve un fichero a medias."""
+    import json
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    temporal = ruta + '.tmp'
+    with open(temporal, 'w', encoding='utf-8') as f:
+        json.dump(datos, f, ensure_ascii=False, indent=1)
+    os.replace(temporal, ruta)
 
 
 # --- Modelo (torch + ultralytics) -------------------------------------------------
@@ -289,17 +330,49 @@ class OrdenDetectar:
                 punto = pixel_a_3d(u, v, z, info.k)
                 posiciones = {f: aplicar_transformada(tr, rot, punto)
                               for f, (tr, rot) in transformadas.items()}
-            objetos.append({'objeto': d.objeto, 'confianza': d.confianza, 'caja': d.caja,
-                            'distancia_m': z if fiable else None, 'posiciones': posiciones})
+            objeto = {'objeto': d.objeto, 'confianza': d.confianza, 'caja': list(d.caja),
+                      'distancia_m': z if fiable else None, 'posiciones': posiciones,
+                      'radio_m': None, 'alto_m': None, 'base_z_m': None}
+            if fiable and 'base_footprint' in transformadas:
+                objeto.update(self._medidas(profundidad, caja_p, z, info.k,
+                                            transformadas['base_footprint'], p))
+            objetos.append(objeto)
 
         ruta_png = self.ruta if cv2.imwrite(self.ruta, dibujar(imagen, objetos)) else None
         datos = {'ruta': ruta_png, 'objetos': objetos}
+        # La última detección queda guardada: coger.py la usa por número de caja
+        guardar_json(p['fichero_ultima'], {'instante': time.time(),
+                                           'objetos_pedidos': list(self.objetos),
+                                           'modelo': self.modelo, 'objetos': objetos})
         imagen_txt = f'; imagen: {ruta_png}' if ruta_png else ''
         if not objetos:
             return ok(f'no se ve ningún {", ".join(self.objetos)} '
                       f'(confianza >= {p["confianza_min"]:.2f}){imagen_txt}', datos)
         lista = '; '.join(f'{i}) {describir(o)}' for i, o in enumerate(objetos, 1))
         return ok(f'{len(objetos)} detección(es): {lista}{imagen_txt}', datos)
+
+    @staticmethod
+    def _medidas(profundidad, caja_p, z: float, k, transformada, p: dict) -> dict:
+        """Radio, altura y altura de la base del objeto (base_footprint), si se pueden medir.
+
+        Ancho: de la caja y la distancia. Arriba y abajo: un punto 3D cerca del borde de
+        arriba y otro cerca del de abajo de la caja; la diferencia de z es la altura y el
+        de abajo da la altura de la mesa. Aproximado: suficiente para la pinza y la escena.
+        """
+        tr, rot = transformada
+        u = (caja_p[0] + caja_p[2]) / 2.0
+        alturas = []
+        for fila in (p['fila_arriba'], p['fila_abajo']):
+            zf = profundidad_fila(profundidad, caja_p, fila, p['fraccion_centro_caja'])
+            if not (math.isfinite(zf) and p['distancia_min_m'] <= zf <= p['distancia_max_m']):
+                return {}
+            v = caja_p[1] + (caja_p[3] - caja_p[1]) * fila
+            alturas.append(aplicar_transformada(tr, rot, pixel_a_3d(u, v, zf, k))[2])
+        arriba, abajo = alturas
+        if arriba <= abajo:
+            return {}
+        return {'radio_m': ancho_metrico(caja_p[2] - caja_p[0], z, k[0]) / 2.0,
+                'alto_m': arriba - abajo, 'base_z_m': abajo}
 
 
 # --- Primitiva ------------------------------------------------------------------------

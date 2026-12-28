@@ -128,6 +128,61 @@ postura:
     torso_controller: [torso_lift_joint]
     head_controller: [head_1_joint, head_2_joint]
 
+# --- Manipulación: coger objetos con MoveIt (coger.py) -------------------------------
+# Agarre LATERAL con la pinza horizontal: solo objetos de pie, estrechos y altos
+# (latas, botes). Pruebas en Gazebo (28/12/2026): por debajo de ~8,5 cm sobre la mesa
+# la palma choca con ella; cerrar del todo o apretar fuerte hace saltar el objeto.
+manipulacion:
+  grupo: arm_torso
+  link: gripper_grasping_frame       # su eje x es la dirección de aproximación
+  frame: base_footprint
+  accion_planificar: /move_action
+  accion_ejecutar: /execute_trajectory
+  servicio_escena: /apply_planning_scene
+  servicio_cartesiano: /compute_cartesian_path
+  servicio_leer_escena: /get_planning_scene
+  escalado_velocidad: 0.1            # MoveIt y caminos rectos al 10 %
+  factor_tiempo: 2.0                 # espera = duración x factor + extra (Gazebo va lento)
+  yaws_deg: [15, -15, 30, -30, 0, 45, -45, 60, -60]   # el brazo está a la derecha
+  intentos_por_yaw: 3                # IK estocástica (KDL): reintentar si la recta falla
+  intentos_planificador: 5
+  tiempo_planificacion_s: 10.0
+  tolerancia_posicion_m: 0.01
+  tolerancia_orientacion_rad: 0.05
+  distancia_pre_agarre_m: 0.20
+  # OJO: gripper_grasping_frame NO está entre las yemas: está 2,2 cm delante de la palma
+  # (URDF: palma hasta z -0.108, frame en -0.13, dedos hasta -0.23 en gripper_link). Si se
+  # lleva al centro del objeto, la palma lo empuja. El centro del objeto se deja a
+  # radio + holgura delante de la palma: queda dentro de las yemas (~10 cm de largo).
+  palma_m: 0.022
+  holgura_palma_m: 0.015
+  paso_cartesiano_m: 0.01
+  fraccion_recta_min: 0.99
+  fraccion_retirada_min: 0.3         # al retirarse vale un tramo parcial (sin colisiones)
+  elevacion_m: 0.10
+  margen_mesa_m: 0.085               # altura mínima del agarre sobre la mesa
+  margen_arriba_m: 0.02              # el agarre queda al menos esto por debajo de la parte de arriba
+  holgura_pinza_m: 0.02              # diámetro máximo = apertura_max - holgura
+  margen_cierre_m: 0.008             # cerrar a diámetro - margen (nunca a 0); la caja
+                                     # sobreestima el radio unos 2-3 mm
+  umbral_agarre_m: 0.003             # apertura (suma de dedos) > ordenada + umbral = hay objeto
+  alcance:                           # punto de agarre en base_footprint
+    x: [0.45, 0.85]
+    y: [-0.35, 0.35]
+    z: [0.60, 1.20]
+  tolerancia_reencontrar_m: 0.08     # al volver a detectar: misma caja si está a menos de esto
+  edad_max_deteccion_s: 600
+  mesa:                              # losa bajo el objeto (la mesa real no se ve entera)
+    delante_m: 0.20                  # hacia el robot desde el centro del objeto
+    detras_m: 0.50
+    ancho_m: 1.0
+    grosor_m: 0.04
+  vecino_por_defecto:                # objetos detectados sin medidas
+    radio_m: 0.04
+    alto_m: 0.20
+  prefijo_escena: coger_             # ids de la escena de MoveIt (se borran al acabar)
+  touch_links: [gripper_left_finger_link, gripper_right_finger_link, gripper_link]
+
 # --- Voz ----------------------------------------------------------------------------
 voz:
   accion: /tts_engine/tts
@@ -170,3 +225,6 @@ percepcion:
   distancia_max_m: 2.0
   frames_destino: [base_footprint, map]   # map solo si hay localización (Nav2/AMCL)
   espera_tf_s: 1.0
+  fila_arriba: 0.06             # filas de la caja (0 arriba, 1 abajo) para medir la altura
+  fila_abajo: 0.94
+  fichero_ultima: /home/user/exchange/percepcion/ultima_deteccion.json   # la usa coger.py

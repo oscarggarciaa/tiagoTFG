@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..', 'primitivas'))
 
 import comun  # noqa: E402
+import coger as primitiva_coger  # noqa: E402
 import talk as primitiva_talk  # noqa: E402
 import detectar as primitiva_detectar  # noqa: E402
 import foto as primitiva_foto  # noqa: E402
@@ -331,7 +332,48 @@ NAVEGACION = Skill(
 )
 
 
+# --- coger -----------------------------------------------------------------------------
+
+_MANIPULACION = CONFIG['manipulacion']
+
+
+def _coger(entrada: dict) -> ResultadoSkill:
+    return _desde_resultado(comun.ejecutar(primitiva_coger.preparar, config=CONFIG,
+                                           numero=entrada['numero']))
+
+
+_DIAMETRO_MAX = CONFIG['pinza']['apertura_max'] - _MANIPULACION['holgura_pinza_m']
+
+COGER = Skill(
+    nombre='coger',
+    descripcion=(
+        'Coge con la pinza un objeto de la ÚLTIMA detección: numero es el número de su caja '
+        'en la imagen de detectar (empieza en 1). Úsala justo después de detectar, mirando '
+        'la imagen para elegir la caja correcta; si el robot o el objeto se han movido, '
+        'vuelve a detectar antes. Vuelve a mirar por su cuenta y coge el objeto donde esté '
+        'ahora. Agarre lateral con la pinza horizontal: solo objetos de pie, de como mucho '
+        f'{_DIAMETRO_MAX * 100:.0f} cm de ancho y unos '
+        f'{(_MANIPULACION["margen_mesa_m"] + _MANIPULACION["margen_arriba_m"]) * 100:.0f} cm '
+        'de alto o más (latas, botes, botellas), a entre '
+        f'{_MANIPULACION["alcance"]["x"][0]:.2f} y {_MANIPULACION["alcance"]["x"][1]:.2f} m '
+        'delante del robot. Si es demasiado ancho, bajo o lejano, devuelve LIMITE sin '
+        'moverse. Si lo coge, lo deja levantado '
+        f'{_MANIPULACION["elevacion_m"] * 100:.0f} cm con el brazo extendido: antes de '
+        'navegar hay que llevar el brazo a home (postura). Si falla (FALLO), no repitas sin '
+        'volver a detectar. Va muy despacio: puede tardar uno o dos minutos. Mueve el robot: '
+        'una persona debe confirmarlo.'
+    ),
+    esquema=_objeto({
+        # enum y no minimum/maximum: los esquemas estrictos no admiten límites numéricos
+        'numero': {'type': 'integer',
+                   'enum': list(range(1, CONFIG['percepcion']['max_detecciones'] + 1))},
+    }),
+    mueve_robot=True,
+    funcion=_coger,
+)
+
+
 # Registro de todas las skills que existen. Cuáles puede usar el LLM lo decide
 # la lista blanca de planificador.yaml (el validador), no este registro.
 REGISTRO: Dict[str, Skill] = {s.nombre: s for s in (TALK, FOTO, DETECTAR, MIRAR, TORSO, PINZA,
-                                                    POSTURA, NAVEGACION)}
+                                                    POSTURA, NAVEGACION, COGER)}

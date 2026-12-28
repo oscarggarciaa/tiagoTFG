@@ -399,7 +399,7 @@ def enviar_accion(nodo, config: dict, tipo_accion, nombre_accion: str, goal,
         problema = revisar(respuesta.result) if revisar else None
         if problema:
             return error(FALLO, f'{descripcion}: {problema}')
-        return ok(f'{descripcion}: completado')
+        return ok(f'{descripcion}: completado', {'resultado': respuesta.result})
     finally:
         cliente.destroy()
 
