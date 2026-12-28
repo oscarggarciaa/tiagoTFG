@@ -14,7 +14,7 @@ import math
 import os
 import time
 
-from comun import SIN_ESTADO, FALLO, Resultado, error, ejecutar_primitiva, esperar, ok
+from nucleo import SIN_ESTADO, FALLO, Resultado, error, ejecutar_primitiva, esperar, ok
 
 
 def distancia_centro(profundidad, radio: int = 5):

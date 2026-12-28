@@ -21,7 +21,7 @@ from typing import Callable, Dict, Optional
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..', 'primitivas'))
 
-import comun  # noqa: E402
+import nucleo  # noqa: E402
 import coger as primitiva_coger  # noqa: E402
 import talk as primitiva_talk  # noqa: E402
 import detectar as primitiva_detectar  # noqa: E402
@@ -34,7 +34,7 @@ import torso as primitiva_torso  # noqa: E402
 
 # Límites y nombres: los mismos que usan las primitivas. Las descripciones que
 # lee el LLM se generan desde aquí para que nunca digan otra cosa que el YAML.
-CONFIG = comun.cargar_config()
+CONFIG = nucleo.cargar_config()
 
 
 @dataclass(frozen=True)
@@ -63,14 +63,14 @@ class Skill:
         }
 
 
-def _desde_resultado(r: comun.Resultado) -> ResultadoSkill:
+def _desde_resultado(r: nucleo.Resultado) -> ResultadoSkill:
     return ResultadoSkill(r.exito, r.codigo, f'[{r.codigo}] {r.mensaje}')
 
 
 # --- talk -------------------------------------------------------------------------
 
 def _talk(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_talk.preparar,
+    return _desde_resultado(nucleo.ejecutar(primitiva_talk.preparar,
                                            texto=entrada['texto'], idioma=None))
 
 
@@ -98,7 +98,7 @@ TALK = Skill(
 # --- foto -------------------------------------------------------------------------
 
 def _foto(entrada: dict) -> ResultadoSkill:
-    r = comun.ejecutar(primitiva_foto.preparar, salida=None)
+    r = nucleo.ejecutar(primitiva_foto.preparar, salida=None)
     base = _desde_resultado(r)
     if not r.exito:
         return base
@@ -134,7 +134,7 @@ _PERCEPCION = CONFIG['percepcion']
 
 
 def _detectar(entrada: dict) -> ResultadoSkill:
-    r = comun.ejecutar(primitiva_detectar.preparar, objetos=entrada['objetos'], modelo=None,
+    r = nucleo.ejecutar(primitiva_detectar.preparar, objetos=entrada['objetos'], modelo=None,
                        salida=None)
     base = _desde_resultado(r)
     if not r.exito or not r.datos.get('ruta'):
@@ -203,7 +203,7 @@ def _objeto(propiedades: dict) -> dict:
 # --- mirar ------------------------------------------------------------------------
 
 def _mirar(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_mirar.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_mirar.preparar, config=CONFIG,
                                            pan=entrada['pan'], tilt=entrada['tilt'],
                                            velocidad=None))
 
@@ -233,7 +233,7 @@ MIRAR = Skill(
 # --- torso ------------------------------------------------------------------------
 
 def _torso(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_torso.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_torso.preparar, config=CONFIG,
                                            altura=entrada['altura'], velocidad=None))
 
 
@@ -256,7 +256,7 @@ TORSO = Skill(
 # --- pinza ------------------------------------------------------------------------
 
 def _pinza(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_pinza.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_pinza.preparar, config=CONFIG,
                                            apertura=entrada['accion'], velocidad=None))
 
 
@@ -278,7 +278,7 @@ PINZA = Skill(
 # --- postura ----------------------------------------------------------------------
 
 def _postura(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_postura.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_postura.preparar, config=CONFIG,
                                            nombre=entrada['nombre'], lista=False))
 
 
@@ -307,7 +307,7 @@ _ZONAS = primitiva_navegacion.cargar_zonas(CONFIG)
 
 
 def _navegacion(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_navegacion.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_navegacion.preparar, config=CONFIG,
                                            zona=entrada['zona'], lista=False))
 
 
@@ -338,7 +338,7 @@ _MANIPULACION = CONFIG['manipulacion']
 
 
 def _coger(entrada: dict) -> ResultadoSkill:
-    return _desde_resultado(comun.ejecutar(primitiva_coger.preparar, config=CONFIG,
+    return _desde_resultado(nucleo.ejecutar(primitiva_coger.preparar, config=CONFIG,
                                            numero=entrada['numero']))
 
 

@@ -27,9 +27,9 @@ import time
 from types import SimpleNamespace
 from typing import List, Optional, Sequence, Tuple
 
-from comun import (FALLO, LIMITE, SIN_ESTADO, SIN_SERVIDOR, TIMEOUT, ErrorLimite, Resultado,
-                   ejecutar_primitiva, enviar_accion, error, esperar, leer_articulaciones,
-                   mantener_posicion, ok, validar_rango)
+from nucleo import (FALLO, LIMITE, SIN_ESTADO, SIN_SERVIDOR, TIMEOUT, ErrorLimite, Resultado,
+                    ejecutar_primitiva, enviar_accion, error, esperar, leer_articulaciones,
+                    mantener_posicion, ok, validar_rango)
 import detectar
 import pinza
 

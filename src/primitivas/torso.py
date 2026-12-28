@@ -9,7 +9,7 @@ una mesa. Con el brazo en home se ha comprobado (MoveIt) que baja hasta 0 sin
 contactos.
 """
 
-from comun import OrdenTrayectoria, argumento_velocidad, ejecutar_primitiva, validar_rango, \
+from nucleo import OrdenTrayectoria, argumento_velocidad, ejecutar_primitiva, validar_rango, \
     velocidad_efectiva
 
 

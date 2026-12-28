@@ -21,9 +21,9 @@ from typing import Optional
 
 import yaml
 
-from comun import (FALLO, ODOMETRIA, SIN_SERVIDOR, ErrorLimite, Resultado, VigilanteOdometria,
-                   comprobar_finito, ejecutar_primitiva, enviar_accion, error, esperar, ok,
-                   velocidad_efectiva)
+from nucleo import (FALLO, ODOMETRIA, SIN_SERVIDOR, ErrorLimite, Resultado, VigilanteOdometria,
+                    comprobar_finito, ejecutar_primitiva, enviar_accion, error, esperar, ok,
+                    velocidad_efectiva)
 
 
 # --- Lógica pura (sin ROS) ------------------------------------------------------

@@ -14,7 +14,7 @@ Más adelante, la skill look_at(punto 3D) usará /head_controller/point_head_act
 
 import math
 
-from comun import OrdenTrayectoria, argumento_velocidad, ejecutar_primitiva, validar_rango, \
+from nucleo import OrdenTrayectoria, argumento_velocidad, ejecutar_primitiva, validar_rango, \
     velocidad_efectiva
 
 

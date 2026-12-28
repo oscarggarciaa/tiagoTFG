@@ -8,7 +8,7 @@ motor de voz (no viene con Gazebo):
     ros2 launch tts_engine tts_engine.launch.py
 """
 
-from comun import ErrorLimite, OrdenAccion, ejecutar_primitiva
+from nucleo import ErrorLimite, OrdenAccion, ejecutar_primitiva
 
 
 def validar_texto(texto: str, max_caracteres: int) -> str:

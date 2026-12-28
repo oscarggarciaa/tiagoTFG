@@ -11,7 +11,7 @@ Después, pegar la salida en el fichero de zonas y escribir la descripción.
 import argparse
 import math
 
-from comun import cargar_config, esperar
+from nucleo import cargar_config, esperar
 
 
 def main() -> int:

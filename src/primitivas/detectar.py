@@ -13,7 +13,7 @@ buscar ("chips can", "red mug") y devuelve cajas en la imagen RGB. Para cada caj
 Guarda una imagen con las cajas dibujadas. No mueve nada.
 
 El modelo (torch, ultralytics, CLIP) está instalado aparte, en la carpeta de
-python.rutas_extra de primitivas.yaml (ver comun.py). Cargarlo tarda unos segundos:
+python.rutas_extra de primitivas.yaml (ver nucleo.py). Cargarlo tarda unos segundos:
 se guarda en memoria y el planificador lo reutiliza entre órdenes.
 """
 
@@ -24,8 +24,8 @@ import re
 import time
 from typing import List, Optional, Sequence, Tuple
 
-from comun import (LIMITE, SIN_ESTADO, ErrorLimite, Resultado, ejecutar_primitiva, error,
-                   esperar, ok)
+from nucleo import (LIMITE, SIN_ESTADO, ErrorLimite, Resultado, ejecutar_primitiva, error,
+                    esperar, ok)
 
 Caja = Tuple[int, int, int, int]        # x1, y1, x2, y2 en píxeles
 Punto = Tuple[float, float, float]

@@ -7,8 +7,8 @@ Precondición: brazo en home.
     python3 retroceder.py 0.3
 """
 
-from comun import (OrdenAccion, argumento_velocidad, duracion_ros, ejecutar_primitiva,
-                   limites_base, validar_lineal)
+from nucleo import (OrdenAccion, argumento_velocidad, duracion_ros, ejecutar_primitiva,
+                    limites_base, validar_lineal)
 
 
 def argumentos(parser):

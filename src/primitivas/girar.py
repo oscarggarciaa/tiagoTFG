@@ -19,9 +19,9 @@ import math
 import time
 from typing import Optional
 
-from comun import (FALLO, ODOMETRIA, TIMEOUT, Resultado, VigilanteOdometria,
-                   argumento_velocidad, error, ejecutar_primitiva, esperar, limites_base, ok,
-                   validar_giro)
+from nucleo import (FALLO, ODOMETRIA, TIMEOUT, Resultado, VigilanteOdometria,
+                    argumento_velocidad, error, ejecutar_primitiva, esperar, limites_base, ok,
+                    validar_giro)
 
 
 # --- Lógica pura ---------------------------------------------------------------

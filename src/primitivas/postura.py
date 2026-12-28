@@ -14,7 +14,7 @@ Con Ctrl+C (o TIMEOUT) se cancela el goal Y se fijan los controladores en la
 posición actual: cancelar play_motion2 solo no para el brazo.
 """
 
-from comun import ErrorLimite, OrdenAccion, ejecutar_primitiva, mantener_posicion
+from nucleo import ErrorLimite, OrdenAccion, ejecutar_primitiva, mantener_posicion
 
 
 def validar_postura(nombre: str, permitidas) -> str:

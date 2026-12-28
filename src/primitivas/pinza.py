@@ -9,7 +9,7 @@ llegan al objetivo: se acepta (tolerancia_m en primitivas.yaml). Saber si el
 objeto está bien cogido será trabajo de la skill pick, no de esta primitiva.
 """
 
-from comun import OrdenTrayectoria, ErrorLimite, argumento_velocidad, ejecutar_primitiva, \
+from nucleo import OrdenTrayectoria, ErrorLimite, argumento_velocidad, ejecutar_primitiva, \
     validar_rango, velocidad_efectiva
 
 

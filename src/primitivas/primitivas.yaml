@@ -197,7 +197,7 @@ camara:
   carpeta_fotos: /tmp           # en el contenedor solo es escribible ~/exchange y /tmp
 
 # --- Librerías extra ----------------------------------------------------------------
-# Instaladas con pip --target (el contenedor no tiene python3-venv). comun.py las pone
+# Instaladas con pip --target (el contenedor no tiene python3-venv). nucleo.py las pone
 # delante de las del sistema al importarse. Si la carpeta no existe, se ignora.
 #   pylibs_vision: torch (CPU), ultralytics, CLIP y numpy<2 (ver BITACORA 2026-12-28)
 python:
